@@ -270,6 +270,60 @@
 
   const QUESTS = {
 
+    // ---- PHILADELPHIA: "Brotherly Love" -------------------------------------
+    phl_row_house: {
+      id: 'phl_row_house', cityName: 'Philadelphia', chain: 'Brotherly Love', chainOrder: 1,
+      title: 'Row House Rules',
+      description: 'A landlord in Kensington wants a crew gone from three of his row houses. He does not care how, and he pays in cash.',
+      steps: [
+        { description: 'Watch the block and learn who comes and goes.', objective: 'Case the row houses', completed: false },
+        { description: 'Get the crew to leave.', objective: 'Clear them out', completed: false },
+      ],
+      currentStep: 0,
+      rewards: { cash: 3500, xp: 300, karma: 0, items: [], flags: { phl_chain_1: true } },
+      requirements: { level: 2, reputation: 0, flags: {} }, completed: false, failed: false,
+    },
+    phl_night_shift: {
+      id: 'phl_night_shift', cityName: 'Philadelphia', chain: 'Brotherly Love', chainOrder: 2,
+      title: 'Night Shift',
+      description: 'Sister Mercy needs a hospital delivery van to go missing for exactly two hours. The driver knows. His dispatcher does not.',
+      steps: [
+        { description: 'Meet the driver under the El at Allegheny.', objective: 'Set up the handoff', completed: false },
+        { description: 'Swap the load before dispatch starts calling.', objective: 'Make the switch', completed: false },
+        { description: 'Get the van back on its route.', objective: 'Cover your tracks', completed: false },
+      ],
+      currentStep: 0,
+      rewards: { cash: 9000, xp: 650, karma: -10, items: [{ id: 'Xanax', qty: 25 }], flags: { phl_chain_2: true } },
+      requirements: { level: 5, reputation: 0, flags: { phl_chain_1: true } }, completed: false, failed: false,
+    },
+
+    // ---- LAS VEGAS: "House Money" -------------------------------------------
+    lv_comped: {
+      id: 'lv_comped', cityName: 'Las Vegas', chain: 'House Money', chainOrder: 1,
+      title: 'Comped',
+      description: 'A casino host has a whale on the thirtieth floor and an empty minibar. Keep the man happy for one night without hotel security noticing.',
+      steps: [
+        { description: 'Get past the elevator guard.', objective: 'Reach the thirtieth floor', completed: false },
+        { description: 'Keep the whale entertained until sunrise.', objective: 'Close out the night', completed: false },
+      ],
+      currentStep: 0,
+      rewards: { cash: 5000, xp: 350, karma: -3, items: [], flags: { lv_chain_1: true } },
+      requirements: { level: 3, reputation: 0, flags: {} }, completed: false, failed: false,
+    },
+    lv_count_room: {
+      id: 'lv_count_room', cityName: 'Las Vegas', chain: 'House Money', chainOrder: 2,
+      title: 'The Count Room',
+      description: 'The host wants out of town and knows which armored pickup runs light on guards. One shot, then nobody ever says his name again.',
+      steps: [
+        { description: 'Walk the loading dock and time the pickup.', objective: 'Learn the schedule', completed: false },
+        { description: 'Put yourself between the cart and the truck.', objective: 'Take the cart', completed: false },
+        { description: 'Get off the Strip before the lockdown.', objective: 'Get clear', completed: false },
+      ],
+      currentStep: 0,
+      rewards: { cash: 30000, xp: 900, karma: -15, items: [], flags: { lv_chain_2: true } },
+      requirements: { level: 6, reputation: 0, flags: { lv_chain_1: true } }, completed: false, failed: false,
+    },
+
     // ---- MIAMI: "Blood in the Water" ----------------------------------------
     miami_connection: {
       id: 'miami_connection',
@@ -277,7 +331,7 @@
       chain: 'Blood in the Water',
       chainOrder: 1,
       title: 'The Connection',
-      description: 'Meet Carlos Reyes at the Miami docks. He says he has a proposition — but first, he wants to see if you can handle a simple delivery.',
+      description: 'Meet Carlos Reyes at the Miami docks. He says he has a proposition, but first he wants to see if you can handle a simple delivery.',
       steps: [
         { description: 'Travel to the Miami docks at night.', objective: 'Go to Miami docks after dark', completed: false },
         { description: 'Meet Carlos Reyes at Warehouse 7.', objective: 'Find Carlos at the warehouse', completed: false },
@@ -302,7 +356,7 @@
         { description: 'Load the shipment and deliver to the safe house.', objective: 'Complete the smuggling run', completed: false },
       ],
       currentStep: 0,
-      rewards: { cash: 5000, xp: 500, karma: -10, items: [{ id: 'cocaine', qty: 20 }], flags: { miami_chain_2: true } },
+      rewards: { cash: 5000, xp: 500, karma: -10, items: [{ id: 'Cocaine', qty: 20 }], flags: { miami_chain_2: true } },
       requirements: { level: 3, reputation: 0, flags: { miami_chain_1: true } },
       completed: false,
       failed: false,
@@ -329,7 +383,7 @@
           text: 'Help Carlos defend his territory. Loyalty pays in product.',
           effect(game) {
             game.flags.sided_with_carlos = true;
-            game.inventory.drugs.cocaine = (game.inventory.drugs.cocaine || 0) + 50;
+            game.inventory.drugs.Cocaine = (game.inventory.drugs.Cocaine || 0) + 50;
             if (window.Core) window.Core.adjustKarma(game, -15);
           },
         },
@@ -781,7 +835,7 @@
         { description: 'Move the shipment across Houston without getting pulled over.', objective: 'Complete the run', completed: false },
       ],
       currentStep: 0,
-      rewards: { cash: 4000, xp: 400, karma: -10, items: [{ id: 'meth', qty: 15 }], flags: { hou_chain_1: true } },
+      rewards: { cash: 4000, xp: 400, karma: -10, items: [{ id: 'Meth', qty: 15 }], flags: { hou_chain_1: true } },
       requirements: { level: 3, reputation: 0, flags: {} },
       completed: false,
       failed: false,
@@ -889,7 +943,7 @@
         { description: 'Distribute Sage\'s premium product to undercut dispensaries.', objective: 'Move the product', completed: false },
       ],
       currentStep: 0,
-      rewards: { cash: 3000, xp: 300, karma: -5, items: [{ id: 'weed', qty: 30 }], flags: { den_chain_1: true } },
+      rewards: { cash: 3000, xp: 300, karma: -5, items: [{ id: 'Weed', qty: 30 }], flags: { den_chain_1: true } },
       requirements: { level: 2, reputation: 0, flags: {} },
       completed: false,
       failed: false,
@@ -1126,7 +1180,7 @@
             if (window.Core) window.Core.adjustKarma(game, -20);
             const success = Math.random() < 0.6;
             if (success) {
-              game.inventory.drugs.oxy = (game.inventory.drugs.oxy || 0) + 40;
+              game.inventory.drugs.Xanax = (game.inventory.drugs.Xanax || 0) + 40;
               game.resources.cash += 5000;
               game.flags.heist_success = true;
             } else {
@@ -1412,7 +1466,7 @@
       effect(game) {
         const cashFound = Math.floor(200 + Math.random() * 800);
         game.resources.cash += cashFound;
-        const drugs = ['weed', 'cocaine', 'ecstasy', 'shrooms'];
+        const drugs = ['Weed', 'Edibles', 'Molly', 'Shrooms'];
         const drug = drugs[Math.floor(Math.random() * drugs.length)];
         const qty = Math.floor(3 + Math.random() * 8);
         game.inventory.drugs[drug] = (game.inventory.drugs[drug] || 0) + qty;
@@ -1762,10 +1816,32 @@
   function _getRandomCity(game) {
     const cities = [
       'Miami', 'New York', 'Chicago', 'Atlanta', 'Detroit',
-      'Houston', 'Los Angeles', 'Seattle', 'Denver', 'Phoenix',
+      'Houston', 'Los Angeles', 'Seattle', 'Denver', 'Phoenix', 'Las Vegas', 'Philadelphia',
     ];
     const others = cities.filter(c => c !== game.world.currentCity);
     return others[Math.floor(Math.random() * others.length)];
+  }
+
+  function _snapshot(game) {
+    return {
+      cash: game.resources.cash, health: game.character.health,
+      heat: Math.round(game.heat.cities[game.world.currentCity] || 0),
+      drugs: { ...game.inventory.drugs },
+    };
+  }
+
+  /** Human-readable list of what an event changed: [{ text, good }]. */
+  function _diff(a, b) {
+    const out = [];
+    const cash = b.cash - a.cash, hp = b.health - a.health, heat = b.heat - a.heat;
+    if (cash) out.push({ text: `${cash > 0 ? '+' : '-'}$${Math.abs(cash).toLocaleString()} cash`, good: cash > 0 });
+    if (hp) out.push({ text: `${hp > 0 ? '+' : ''}${hp} health`, good: hp > 0 });
+    if (heat) out.push({ text: `${heat > 0 ? '+' : ''}${heat} heat`, good: heat < 0 });
+    for (const d of new Set([...Object.keys(a.drugs), ...Object.keys(b.drugs)])) {
+      const n = (b.drugs[d] || 0) - (a.drugs[d] || 0);
+      if (n) out.push({ text: `${n > 0 ? '+' : ''}${n} ${d}`, good: n > 0 });
+    }
+    return out;
   }
 
   /**
@@ -1952,7 +2028,6 @@
       quest.failed = true;
     }
 
-    // Remove from active
     game.quests.city[cityKey].splice(questIndex, 1);
 
     return quest.rewards || null;
@@ -2039,16 +2114,16 @@
         // Pick a random message variant
         const message = event.messages[Math.floor(Math.random() * event.messages.length)];
 
-        // Apply the effect
-        if (event.effect) {
-          event.effect(game);
-        }
+        const before = _snapshot(game);
+        if (event.effect) event.effect(game);
+        const changes = _diff(before, _snapshot(game));
 
         return {
           id: event.id,
           type: event.type,
           title: event.title,
           message,
+          changes,
         };
       }
     }
@@ -2224,10 +2299,14 @@
    * @param {object} game - The game state.
    * @returns {object|null} - Deadline status or null if not applicable.
    */
+  function getDeadline(game) {
+    return game.flags.viktor_extension ? 40 : 30;
+  }
+
   function checkDeadline(game) {
     if (game.world.phase !== 1) return null;
 
-    const deadline = game.flags.viktor_extension ? 40 : 30;
+    const deadline = getDeadline(game);
 
     if (game.world.day > deadline) {
       if (game.resources.debt <= 0) {
@@ -2268,6 +2347,7 @@
     checkStoryBeats,
     applyStoryBeat,
     checkDeadline,
+    getDeadline,
 
     // Quest management
     getAvailableQuests,

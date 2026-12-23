@@ -1,1082 +1,577 @@
 // ============================================================
-// Street Empire - Economy System
-// Manages drugs, dynamic pricing, supply chains, product
-// cutting, money laundering, customer base, loans, and banking.
+// Street Empire - Economy
+// Per-city markets with memory: prices drift around a local mean,
+// your own trades move them, and every quote has a buy/sell spread.
 // ============================================================
 
 (function () {
   'use strict';
 
-  // ----------------------------------------------------------
-  // Drug Definitions
-  // ----------------------------------------------------------
-
   const DRUGS = {
-    Weed:     { emoji: '\u{1F33F}', base: 350,   volatility: 0.4,  category: 'soft',        addictiveness: 0.1  },
-    Edibles:  { emoji: '\u{1F36C}', base: 200,   volatility: 0.35, category: 'soft',        addictiveness: 0.05 },
-    Shrooms:  { emoji: '\u{1F344}', base: 600,   volatility: 0.5,  category: 'psychedelic', addictiveness: 0.1  },
-    Molly:    { emoji: '\u{1F48A}', base: 1200,  volatility: 0.55, category: 'party',       addictiveness: 0.3  },
-    Cocaine:  { emoji: '\u2744\uFE0F',  base: 15000, volatility: 0.6,  category: 'hard',        addictiveness: 0.7  },
-    Crack:    { emoji: '\u{1FAA8}', base: 1500,  volatility: 0.7,  category: 'hard',        addictiveness: 0.9  },
-    Heroin:   { emoji: '\u{1F489}', base: 5000,  volatility: 0.65, category: 'hard',        addictiveness: 0.85 },
-    Fentanyl: { emoji: '\u2620\uFE0F',  base: 25000, volatility: 0.8,  category: 'hard',        addictiveness: 0.95 },
-    Meth:     { emoji: '\u{1F9EA}', base: 3000,  volatility: 0.6,  category: 'hard',        addictiveness: 0.8  },
-    Xanax:    { emoji: '\u{1F4A4}', base: 800,   volatility: 0.45, category: 'pharma',      addictiveness: 0.5  },
-    Adderall: { emoji: '\u26A1',    base: 500,   volatility: 0.4,  category: 'pharma',      addictiveness: 0.3  },
-    Lean:     { emoji: '\u{1F964}', base: 2000,  volatility: 0.5,  category: 'pharma',      addictiveness: 0.4  },
-    Ketamine: { emoji: '\u{1F434}', base: 3500,  volatility: 0.55, category: 'psychedelic', addictiveness: 0.2  },
-    LSD:      { emoji: '\u{1F308}', base: 1800,  volatility: 0.5,  category: 'psychedelic', addictiveness: 0.05 }
+    Edibles:  { code: 'EDB', base: 200,   volatility: 0.35, category: 'soft' },
+    Weed:     { code: 'WED', base: 350,   volatility: 0.40, category: 'soft' },
+    Adderall: { code: 'ADR', base: 500,   volatility: 0.40, category: 'pharma' },
+    Shrooms:  { code: 'SHR', base: 600,   volatility: 0.50, category: 'psychedelic' },
+    Xanax:    { code: 'XAN', base: 800,   volatility: 0.45, category: 'pharma' },
+    Molly:    { code: 'MOL', base: 1200,  volatility: 0.55, category: 'party' },
+    Crack:    { code: 'CRK', base: 1500,  volatility: 0.70, category: 'hard' },
+    LSD:      { code: 'LSD', base: 1800,  volatility: 0.50, category: 'psychedelic' },
+    Lean:     { code: 'LEN', base: 2000,  volatility: 0.50, category: 'pharma' },
+    Meth:     { code: 'MTH', base: 3000,  volatility: 0.60, category: 'hard' },
+    Ketamine: { code: 'KET', base: 3500,  volatility: 0.55, category: 'psychedelic' },
+    Heroin:   { code: 'HRN', base: 5000,  volatility: 0.65, category: 'hard' },
+    Cocaine:  { code: 'COK', base: 15000, volatility: 0.60, category: 'hard' },
+    Fentanyl: { code: 'FEN', base: 25000, volatility: 0.80, category: 'hard' },
+    // Made, never bought: only listed once you hold some.
+    Designer:   { code: 'DSG', base: 7500, volatility: 0.45, category: 'party', crafted: true },
+    'Blue Sky': { code: 'BLU', base: 9000, volatility: 0.45, category: 'hard',  crafted: true }
   };
-
   const DRUG_NAMES = Object.keys(DRUGS);
 
-  // ----------------------------------------------------------
-  // Supplier Definitions (per city)
-  // ----------------------------------------------------------
+  // Local cost structure by city economy and product category.
+  const CITY_ECONOMY_MODS = {
+    'import-heavy':         { hard: 0.7, soft: 1.0, party: 1.2, pharma: 0.9, psychedelic: 1.1 },
+    'high-demand':          { hard: 1.3, soft: 1.2, party: 1.4, pharma: 1.1, psychedelic: 1.2 },
+    'entertainment-driven': { hard: 1.1, soft: 0.8, party: 1.5, pharma: 1.0, psychedelic: 1.3 },
+    'distribution-hub':     { hard: 1.0, soft: 0.9, party: 0.9, pharma: 1.0, psychedelic: 1.0 },
+    'supply-rich':          { hard: 0.6, soft: 0.7, party: 0.8, pharma: 0.8, psychedelic: 0.9 },
+    'survival-market':      { hard: 1.2, soft: 0.6, party: 0.7, pharma: 1.3, psychedelic: 0.8 },
+    'distribution-south':   { hard: 0.9, soft: 0.8, party: 1.3, pharma: 1.0, psychedelic: 1.1 },
+    'opioid-heavy':         { hard: 1.4, soft: 1.0, party: 0.9, pharma: 0.6, psychedelic: 1.0 },
+    'recreational-boom':    { hard: 1.3, soft: 1.1, party: 1.5, pharma: 1.2, psychedelic: 0.7 },
+    'tech-money':           { hard: 1.2, soft: 1.0, party: 1.1, pharma: 1.3, psychedelic: 0.6 },
+    'mountain-gateway':     { hard: 1.1, soft: 0.5, party: 1.0, pharma: 0.9, psychedelic: 0.8 },
+    'border-corridor':      { hard: 0.65, soft: 0.9, party: 0.9, pharma: 0.8, psychedelic: 1.2 }
+  };
 
+  // discount is the supplier's opening edge; trust widens it.
+  function plug(id, name, personality, reliability, drugs, discount, canGetBusted) {
+    return { id, name, personality, reliability, drugs, discount, canGetBusted };
+  }
   const SUPPLIERS = {
-    'Los Santos': [
-      {
-        id: 'ls_plug_1', name: 'Big Marco', personality: 'Loud and flashy, always wearing gold chains.',
-        reliability: 0.85, drugs: ['Weed', 'Edibles', 'Lean', 'Cocaine'],
-        discount: 0.75, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'ls_plug_2', name: 'Silent Vee', personality: 'Barely speaks. Texts only. Never late.',
-        reliability: 0.95, drugs: ['Meth', 'Fentanyl', 'Heroin', 'Crack'],
-        discount: 0.8, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'ls_plug_3', name: 'Dr. Feel', personality: 'Ex-pharmacist. Clean operation, premium product.',
-        reliability: 0.9, drugs: ['Xanax', 'Adderall', 'Molly', 'Ketamine'],
-        discount: 0.7, relationship: 0, canGetBusted: false, bustedUntilDay: 0
-      }
+    'Los Angeles': [
+      plug('ls_plug_1', 'Big Marco', 'Loud and flashy, always wearing gold chains.', 0.85, ['Weed', 'Edibles', 'Lean', 'Cocaine'], 0.75, true),
+      plug('ls_plug_2', 'Silent Vee', 'Barely speaks. Texts only. Never late.', 0.95, ['Meth', 'Heroin', 'Crack'], 0.8, true),
+      plug('ls_plug_3', 'Dr. Feel', 'Ex-pharmacist. Clean operation, premium product.', 0.9, ['Xanax', 'Adderall', 'Molly', 'Ketamine'], 0.7, false)
     ],
-    'Vice City': [
-      {
-        id: 'vc_plug_1', name: 'Cuban Pete', personality: 'Old school. Deals in bulk. Trusts no one new.',
-        reliability: 0.8, drugs: ['Cocaine', 'Crack', 'Weed', 'Lean'],
-        discount: 0.65, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'vc_plug_2', name: 'Neon Nikki', personality: 'Club queen. Knows everyone in the nightlife scene.',
-        reliability: 0.75, drugs: ['Molly', 'LSD', 'Ketamine', 'Shrooms'],
-        discount: 0.8, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'vc_plug_3', name: 'The Pharmacist', personality: 'Meticulous. Lab coat. Pharmaceutical grade only.',
-        reliability: 0.95, drugs: ['Xanax', 'Adderall', 'Fentanyl', 'Heroin'],
-        discount: 0.7, relationship: 0, canGetBusted: false, bustedUntilDay: 0
-      }
+    'Miami': [
+      plug('vc_plug_1', 'Cuban Pete', 'Old school. Deals in bulk. Trusts no one new.', 0.8, ['Cocaine', 'Crack', 'Weed', 'Lean'], 0.65, true),
+      plug('vc_plug_2', 'Neon Nikki', 'Club queen. Knows everyone in the nightlife scene.', 0.75, ['Molly', 'LSD', 'Ketamine', 'Shrooms'], 0.8, true)
     ],
-    'Liberty City': [
-      {
-        id: 'lc_plug_1', name: 'Brick', personality: 'Runs the projects. Dangerous but consistent.',
-        reliability: 0.7, drugs: ['Crack', 'Heroin', 'Fentanyl', 'Meth'],
-        discount: 0.6, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'lc_plug_2', name: 'Smooth Eddie', personality: 'Wears suits. Treats it like a business.',
-        reliability: 0.9, drugs: ['Cocaine', 'Lean', 'Weed', 'Edibles'],
-        discount: 0.75, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'lc_plug_3', name: 'Trippy Tina', personality: 'Lives in a van. Festival circuit supplier.',
-        reliability: 0.65, drugs: ['LSD', 'Shrooms', 'Molly', 'Ketamine'],
-        discount: 0.85, relationship: 0, canGetBusted: false, bustedUntilDay: 0
-      }
+    'New York': [
+      plug('lc_plug_1', 'Ray Stacks', 'Runs the projects. Dangerous but consistent.', 0.7, ['Crack', 'Heroin', 'Fentanyl', 'Meth'], 0.6, true),
+      plug('lc_plug_2', 'Smooth Eddie', 'Wears suits. Treats it like a business.', 0.9, ['Cocaine', 'Lean', 'Weed', 'Edibles'], 0.75, true)
     ],
-    'San Fierro': [
-      {
-        id: 'sf_plug_1', name: 'Tech Bao', personality: 'Silicon Valley connections. Encrypted everything.',
-        reliability: 0.9, drugs: ['Adderall', 'Molly', 'LSD', 'Ketamine'],
-        discount: 0.7, relationship: 0, canGetBusted: false, bustedUntilDay: 0
-      },
-      {
-        id: 'sf_plug_2', name: 'Mama Rosa', personality: 'Runs a taqueria as front. Family operation.',
-        reliability: 0.85, drugs: ['Weed', 'Edibles', 'Cocaine', 'Meth'],
-        discount: 0.75, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'sf_plug_3', name: 'Ghost', personality: 'No one has seen his face. Dead drops only.',
-        reliability: 0.6, drugs: ['Fentanyl', 'Heroin', 'Crack', 'Xanax'],
-        discount: 0.6, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      }
+    'Seattle': [
+      plug('sf_plug_1', 'Tech Bao', 'Startup money. Encrypted everything.', 0.9, ['Adderall', 'Molly', 'LSD', 'Ketamine'], 0.7, false),
+      plug('sf_plug_3', 'Fog', 'No one has seen his face. Dead drops only.', 0.6, ['Fentanyl', 'Heroin', 'Crack', 'Xanax'], 0.6, true)
     ],
-    'Las Venturas': [
-      {
-        id: 'lv_plug_1', name: 'Casino Carl', personality: 'High roller. Only deals at the tables.',
-        reliability: 0.75, drugs: ['Cocaine', 'Molly', 'Lean', 'Xanax'],
-        discount: 0.7, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'lv_plug_2', name: 'Desert Fox', personality: 'Lives off-grid. Cooks in the desert.',
-        reliability: 0.8, drugs: ['Meth', 'Crack', 'Fentanyl', 'Heroin'],
-        discount: 0.65, relationship: 0, canGetBusted: true, bustedUntilDay: 0
-      },
-      {
-        id: 'lv_plug_3', name: 'Pixie', personality: 'Rave organizer. Glitter and good vibes.',
-        reliability: 0.7, drugs: ['LSD', 'Shrooms', 'Ketamine', 'Edibles', 'Weed'],
-        discount: 0.8, relationship: 0, canGetBusted: false, bustedUntilDay: 0
-      }
+    'Las Vegas': [
+      plug('lv_plug_1', 'Casino Carl', 'High roller. Only deals at the tables.', 0.75, ['Cocaine', 'Molly', 'Lean', 'Xanax'], 0.7, true),
+      plug('lv_plug_3', 'Pixie', 'Rave organizer. Glitter and good vibes.', 0.7, ['LSD', 'Shrooms', 'Ketamine', 'Edibles', 'Weed'], 0.8, false)
+    ],
+    'Chicago': [
+      plug('ch_plug_1', 'Deacon Wells', 'Runs the freight yards. Quotes scripture and tonnage.', 0.88, ['Heroin', 'Cocaine', 'Weed', 'Adderall'], 0.72, true)
+    ],
+    'Houston': [
+      plug('ho_plug_1', 'Tía Rosa', 'Runs a taqueria as a front. Three generations deep.', 0.85, ['Weed', 'Edibles', 'Cocaine', 'Meth'], 0.68, true),
+      plug('ho_plug_2', 'The Pharmacist', 'Meticulous. Lab coat. Pharmaceutical grade only.', 0.95, ['Xanax', 'Adderall', 'Lean', 'Heroin'], 0.7, false)
+    ],
+    'Detroit': [
+      plug('de_plug_1', 'Assembly Al', 'Laid off the line in 08. Still keeps shift hours.', 0.82, ['Weed', 'Crack', 'Molly', 'Shrooms'], 0.7, true)
+    ],
+    'Atlanta': [
+      plug('at_plug_1', 'Trippy Tina', 'Lives in a van. Festival circuit supplier.', 0.65, ['LSD', 'Shrooms', 'Molly', 'Ketamine'], 0.7, false),
+      plug('at_plug_2', 'Double-Cup Dre', 'Studio by day. Knows every pharmacy tech in Fulton.', 0.85, ['Lean', 'Weed', 'Xanax'], 0.72, true)
+    ],
+    'Philadelphia': [
+      plug('ph_plug_1', 'Sister Mercy', 'Night nurse. Has never once raised her voice.', 0.92, ['Xanax', 'Adderall', 'Heroin', 'Ketamine'], 0.68, true)
+    ],
+    'Denver': [
+      plug('dn_plug_1', 'Ranger Rick', 'Licensed grower. The books cover about half of it.', 0.93, ['Weed', 'Edibles', 'Shrooms', 'LSD'], 0.62, false)
+    ],
+    'Phoenix': [
+      plug('px_plug_1', 'Desert Fox', 'Lives off-grid. Meets you at mile markers.', 0.8, ['Meth', 'Crack', 'Fentanyl', 'Heroin'], 0.62, true)
     ]
   };
 
-  // ----------------------------------------------------------
-  // VIP Client Templates
-  // ----------------------------------------------------------
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const rand = (lo, hi) => Math.random() * (hi - lo) + lo;
+  const randInt = (lo, hi) => Math.floor(rand(lo, hi + 1));
+  const money = (n) => '$' + Math.round(n).toLocaleString();
+  const fail = (message) => ({ success: false, message });
+  const hasPerk = (game, id) => !!(window.Progression && window.Progression.hasPerk(game, id));
 
-  const VIP_CLIENTS = [
-    { name: 'Jordan Whitmore',  title: 'Wall Street Banker',    preferredDrugs: ['Cocaine', 'Adderall'],          spendMultiplier: 2.0 },
-    { name: 'Dex Holloway',     title: 'Hollywood Producer',    preferredDrugs: ['Cocaine', 'Molly', 'Lean'],     spendMultiplier: 1.8 },
-    { name: 'Sanjay Patel',     title: 'Tech CEO',              preferredDrugs: ['Adderall', 'LSD', 'Ketamine'],  spendMultiplier: 1.7 },
-    { name: 'Marcus "Blitz" T', title: 'Pro Athlete',           preferredDrugs: ['Lean', 'Weed', 'Xanax'],        spendMultiplier: 1.5 },
-    { name: 'Senator Graves',   title: 'Politician',            preferredDrugs: ['Cocaine', 'Xanax', 'Adderall'], spendMultiplier: 1.9 }
-  ];
+  // ---- Inventory --------------------------------------------------------
 
-  // ----------------------------------------------------------
-  // Helper Utilities
-  // ----------------------------------------------------------
+  const getQty = (game, drug) => game.inventory.drugs[drug] || 0;
+  const getQuality = (game, drug) => (game.inventory.quality && game.inventory.quality[drug]) ?? 100;
+  const getAvgCost = (game, drug) => (game.inventory.cost && game.inventory.cost[drug]) || 0;
 
-  function clamp(val, min, max) {
-    return Math.max(min, Math.min(max, val));
+  /** Add units, blending purity and average cost with what is already held. */
+  function addDrugs(game, drug, qty, unitCost = 0, quality = 100) {
+    const inv = game.inventory;
+    inv.quality ||= {}; inv.cost ||= {};
+    const had = inv.drugs[drug] || 0, total = had + qty;
+    if (total <= 0) return;
+    inv.quality[drug] = ((inv.quality[drug] ?? 100) * had + quality * qty) / total;
+    inv.cost[drug] = ((inv.cost[drug] || 0) * had + unitCost * qty) / total;
+    inv.drugs[drug] = total;
   }
 
-  function rand(min, max) {
-    return Math.random() * (max - min) + min;
-  }
-
-  function randInt(min, max) {
-    return Math.floor(rand(min, max + 1));
-  }
-
-  /** Retrieve Core module if available, otherwise provide safe defaults. */
-  function getCore() {
-    return window.Core || null;
-  }
-
-  /** Get a stat modifier from Core (e.g. charisma price discount). */
-  function getStatModifier(game, stat) {
-    var core = getCore();
-    if (core && typeof core.getStatModifier === 'function') {
-      return core.getStatModifier(game, stat);
+  function removeDrugs(game, drug, qty) {
+    const inv = game.inventory, left = (inv.drugs[drug] || 0) - qty;
+    if (left > 0) inv.drugs[drug] = left;
+    else {
+      delete inv.drugs[drug];
+      if (inv.quality) delete inv.quality[drug];
+      if (inv.cost) delete inv.cost[drug];
     }
-    return 1;
   }
 
-  // ----------------------------------------------------------
-  // Price History
-  // ----------------------------------------------------------
+  const getInventoryCount = (game) => window.Core.getInventoryCount(game);
+  const freeSpace = (game) => Math.max(0, game.inventoryLimit - getInventoryCount(game));
 
-  function ensurePriceHistory(game) {
-    if (!game.priceHistory) {
-      game.priceHistory = {};
+  // ---- Pricing ----------------------------------------------------------
+
+  /** Fraction one traded unit moves the price; big-ticket product is thinner. */
+  function unitImpact(game, drug, city) {
+    const customers = (game.customerBase && game.customerBase[city]) || 0;
+    const base = 4.2e-5 * Math.pow(DRUGS[drug].base, 0.75);
+    return base / (1 + customers / 80);
+  }
+
+  function ensureMarket(game, city) {
+    game.market ||= {};
+    if (!game.market[city]) {
+      const m = { drift: {}, pressure: {}, history: {} };
+      DRUG_NAMES.forEach((d) => {
+        m.drift[d] = 1 + rand(-0.4, 0.4) * DRUGS[d].volatility;
+        m.pressure[d] = 0;
+        m.history[d] = [];
+      });
+      game.market[city] = m;
+      // Seed a short believable history so charts are never empty.
+      for (let i = 0; i < 9; i++) { stepDrift(m); DRUG_NAMES.forEach((d) => m.history[d].push(Math.round(quoteMid(game, d, city, true)))); }
     }
-    DRUG_NAMES.forEach(function (name) {
-      if (!game.priceHistory[name]) {
-        game.priceHistory[name] = [];
-      }
+    return game.market[city];
+  }
+
+  /** Mean-reverting walk: yesterday's price matters, extremes fade. */
+  function stepDrift(m) {
+    DRUG_NAMES.forEach((d) => {
+      const v = DRUGS[d].volatility;
+      let x = m.drift[d];
+      x += 0.18 * (1 - x) + rand(-1, 1) * v * 0.22;
+      if (Math.random() < 0.025) x *= Math.random() < 0.5 ? 0.65 : 1.45; // local shock
+      m.drift[d] = clamp(x, 1 - v * 0.85, 1 + v * 1.15);
     });
   }
 
-  function recordPrice(game, drugName, price) {
-    ensurePriceHistory(game);
-    var history = game.priceHistory[drugName];
-    history.push(Math.round(price));
-    if (history.length > 10) {
-      history.shift();
+  function locationFactor(game, category) {
+    const mod = game.locationPriceModifier || 1;
+    if (mod <= 1) return mod;
+    // Clubs and strips pay up for party product, much less for the rest.
+    return category === 'party' || category === 'psychedelic' ? mod : 1 + (mod - 1) * 0.45;
+  }
+
+  /** Mid price before the spread. `plain` ignores where you stand (used for history). */
+  function quoteMid(game, drug, city, plain) {
+    const d = DRUGS[drug], m = game.market[city];
+    const cityObj = window.World.getCityByName(city);
+    const eco = Math.pow((CITY_ECONOMY_MODS[cityObj && cityObj.economy] || {})[d.category] || 1, 0.75);
+    const heat = 1 + (game.heat.cities[city] || 0) * 0.003;
+    const growth = 1 + (game.world.day - 1) * 0.006;
+    const p = game.world.period;
+    let time = 1;
+    if (p === 2 && (d.category === 'party' || d.category === 'psychedelic')) time = 1.15;
+    if (p === 0 && d.category === 'soft') time = 0.93;
+    const here = !plain && city === game.world.currentCity;
+    const ev = game.marketEvent;
+    const event = ev && ev.city === city ? ev.multiplier : 1;
+    const rivals = !plain && window.NPCs ? 0.5 + window.NPCs.getRivalPriceEffect(game, city) / 2 : 1;
+    const pressure = Math.exp(-unitImpact(game, drug, city) * m.pressure[drug]);
+    return Math.max(1, d.base * eco * m.drift[drug] * heat * growth * time * event * rivals * pressure *
+      (here ? locationFactor(game, d.category) : 1));
+  }
+
+  /** Half-spread: what the street takes on each side. Charisma narrows it. */
+  const spread = (game) => clamp(0.105 - game.character.stats.charisma * 0.0045, 0.015, 0.1);
+
+  function qualityFactor(q) { return 0.25 + 0.75 * (q / 100); }
+
+  function supplierEventFactor(game) {
+    const ev = game.buyDeal;
+    return ev && ev.city === game.world.currentCity ? ev.multiplier : 1;
+  }
+
+  /** Cost of buying qty now, including the price climbing as you clear the block. */
+  function quoteBuy(game, drug, qty) {
+    const city = game.world.currentCity, k = unitImpact(game, drug, city);
+    const start = quoteMid(game, drug, city) * (1 + spread(game)) * supplierEventFactor(game);
+    const total = k * qty < 1e-9 ? start * qty : start * (Math.exp(k * qty) - 1) / k;
+    return { unit: Math.round(start), total: Math.round(total), avg: qty ? total / qty : start };
+  }
+
+  function quoteSell(game, drug, qty) {
+    const city = game.world.currentCity, k = unitImpact(game, drug, city);
+    const start = quoteMid(game, drug, city) * (1 - spread(game)) * qualityFactor(getQuality(game, drug)) * sellBonus(game, drug);
+    const total = k * qty < 1e-9 ? start * qty : start * (1 - Math.exp(-k * qty)) / k;
+    return { unit: Math.round(start), total: Math.round(total), avg: qty ? total / qty : start };
+  }
+
+  function sellBonus(game, drug) {
+    let b = 1;
+    const has = (id) => game.crew.some((c) => c.id === id && c.alive);
+    if (has('duchess') && (drug === 'Cocaine' || drug === 'Molly')) b *= 1.25;
+    if (has('professor') && DRUGS[drug].crafted) b *= 1.2;
+    return b * (game.prestige ? 1 + game.prestige * 0.05 : 1);
+  }
+
+  function maxAffordable(game, drug) {
+    let lo = 0, hi = freeSpace(game);
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (quoteBuy(game, drug, mid).total <= game.resources.cash) lo = mid; else hi = mid - 1;
     }
+    return lo;
   }
 
-  function getPriceTrend(game, drugName) {
-    ensurePriceHistory(game);
-    var history = game.priceHistory[drugName];
-    if (history.length < 2) return 'stable';
-    var recent = history[history.length - 1];
-    var prev = history[history.length - 2];
-    var pctChange = (recent - prev) / prev;
-    if (pctChange > 0.1) return 'rising';
-    if (pctChange < -0.1) return 'falling';
-    return 'stable';
-  }
-
-  // ----------------------------------------------------------
-  // Dynamic Pricing
-  // ----------------------------------------------------------
-
-  /**
-   * Generate market prices for all drugs for the current location / time.
-   * Mutates game.prices and game.priceHistory.
-   */
-  // City economy type → category price multipliers
-  // Each economy type makes certain drug categories cheaper or more expensive
-  var CITY_ECONOMY_MODS = {
-    'import-heavy':        { hard: 0.7,  soft: 1.0, party: 1.2, pharma: 0.9, psychedelic: 1.1 },  // Miami
-    'high-demand':         { hard: 1.3,  soft: 1.2, party: 1.4, pharma: 1.1, psychedelic: 1.2 },  // NYC
-    'entertainment-driven':{ hard: 1.1,  soft: 0.8, party: 1.5, pharma: 1.0, psychedelic: 1.3 },  // LA
-    'distribution-hub':    { hard: 1.0,  soft: 0.9, party: 0.9, pharma: 1.0, psychedelic: 1.0 },  // Chicago
-    'supply-rich':         { hard: 0.6,  soft: 0.7, party: 0.8, pharma: 0.8, psychedelic: 0.9 },  // Houston
-    'survival-market':     { hard: 1.2,  soft: 0.6, party: 0.7, pharma: 1.3, psychedelic: 0.8 },  // Detroit
-    'distribution-south':  { hard: 0.9,  soft: 0.8, party: 1.3, pharma: 1.0, psychedelic: 1.1 },  // Atlanta
-    'opioid-heavy':        { hard: 1.4,  soft: 1.0, party: 0.9, pharma: 0.6, psychedelic: 1.0 },  // Philly
-    'recreational-boom':   { hard: 1.3,  soft: 1.1, party: 1.5, pharma: 1.2, psychedelic: 0.7 },  // Vegas
-    'tech-money':          { hard: 1.2,  soft: 1.0, party: 1.1, pharma: 1.3, psychedelic: 0.6 }   // Seattle
-  };
-
+  /** Refresh posted prices for the current city and remember what you saw. */
   function generatePrices(game) {
-    if (!game.prices) game.prices = {};
-    ensurePriceHistory(game);
-
-    // Get city-specific data for price differentiation
-    var currentCity = game.currentCity || (game.world && game.world.currentCity) || 'Miami';
-    var cityObj = null;
-    if (window.World && World.CITIES) {
-      cityObj = World.CITIES.find(function(c) { return c.name === currentCity; });
-    }
-    var cityEconomy = cityObj ? cityObj.economy : 'distribution-hub';
-    var cityEcoMods = CITY_ECONOMY_MODS[cityEconomy] || {};
-
-    // City heat affects prices (higher heat = risk premium)
-    var cityHeat = 0;
-    if (game.heat && typeof game.heat === 'object' && game.heat.cities) {
-      cityHeat = game.heat.cities[currentCity] || 0;
-    } else if (typeof game.heat === 'number') {
-      cityHeat = game.heat;
-    }
-    var cityHeatMod = 1 + cityHeat * 0.005;
-
-    var locationMod = (game.locationPriceModifier || 1);
-    var period = game.period || 'morning';
-    if (typeof period === 'number') {
-      period = ['morning','afternoon','night'][period] || 'morning';
-    }
-    var isNight = (period === 'night');
-    var dayProgression = 1 + ((game.day || 1) - 1) * 0.015;
-
-    DRUG_NAMES.forEach(function (name) {
-      var drug = DRUGS[name];
-      var base = drug.base;
-
-      // City economy modifier — the main price differentiator between cities
-      var ecoMod = cityEcoMods[drug.category] || 1.0;
-
-      // Time-of-day: party/club drugs get a night premium
-      var timeMod = 1;
-      if (isNight && (drug.category === 'party' || drug.category === 'psychedelic')) {
-        timeMod = 1.35;
-      }
-      if (period === 'morning' && drug.category === 'soft') {
-        timeMod = 0.85;
-      }
-
-      // Supply/demand: if player has been selling a lot in this city, demand dips
-      var demandMod = 1;
-      if (game.cityDemand && game.cityDemand[currentCity]) {
-        var sold = game.cityDemand[currentCity][name] || 0;
-        demandMod = Math.max(0.5, 1 - sold * 0.01);
-      }
-
-      // Random volatility swing
-      var swing = 1 + (Math.random() * 2 - 1) * drug.volatility;
-
-      // Event multipliers (set by events system, applied once then cleared)
-      var eventMod = 1;
-      if (game.priceMultipliers && game.priceMultipliers[name]) {
-        eventMod = game.priceMultipliers[name];
-      }
-
-      var finalPrice = base * ecoMod * cityHeatMod * locationMod * timeMod * demandMod * swing * dayProgression * eventMod;
-      finalPrice = Math.max(Math.round(finalPrice), 1);
-
-      game.prices[name] = finalPrice;
-      recordPrice(game, name, finalPrice);
+    const city = game.world.currentCity, m = ensureMarket(game, city);
+    game.prices = {}; game.priceHistory = {};
+    DRUG_NAMES.forEach((d) => {
+      game.prices[d] = Math.round(quoteMid(game, d, city));
+      game.priceHistory[d] = m.history[d];
     });
-
-    // Reset event multipliers after applying
-    game.priceMultipliers = {};
-
+    game.intel ||= {};
+    const seen = {};
+    DRUG_NAMES.forEach((d) => { seen[d] = Math.round(quoteMid(game, d, city, true)); });
+    game.intel[city] = { day: game.world.day, prices: seen };
     return game.prices;
   }
 
-  // ----------------------------------------------------------
-  // Supply Chain
-  // ----------------------------------------------------------
-
-  /** Initialise suppliers in game state for the given city. */
-  function ensureSuppliers(game) {
-    if (!game.suppliers) {
-      game.suppliers = {};
-      Object.keys(SUPPLIERS).forEach(function (city) {
-        game.suppliers[city] = SUPPLIERS[city].map(function (s) {
-          return Object.assign({}, s);
-        });
+  /** One period passes in every market the player has touched. */
+  function tickMarkets(game) {
+    if (game.marketEvent && --game.marketEvent.periods <= 0) game.marketEvent = null;
+    if (game.buyDeal && --game.buyDeal.periods <= 0) game.buyDeal = null;
+    Object.keys(game.market || {}).forEach((city) => {
+      const m = game.market[city];
+      stepDrift(m);
+      DRUG_NAMES.forEach((d) => {
+        m.pressure[d] *= 0.8;
+        m.history[d].push(Math.round(quoteMid(game, d, city, true)));
+        if (m.history[d].length > 24) m.history[d].shift();
       });
-    }
+    });
+    generatePrices(game);
   }
 
-  /** Get suppliers available in the player's current city (not busted). */
+  function getPriceTrend(game, drug) {
+    const h = (game.priceHistory && game.priceHistory[drug]) || [];
+    if (h.length < 2) return 0;
+    return (h[h.length - 1] - h[h.length - 2]) / h[h.length - 2];
+  }
+
+  // ---- Street trades ----------------------------------------------------
+
+  function buyDrug(game, drug, qty) {
+    if (!DRUGS[drug] || DRUGS[drug].crafted) return fail('Nobody sells that on the street.');
+    qty = Math.floor(qty);
+    if (!(qty > 0)) return fail('Enter a quantity.');
+    if (qty > freeSpace(game)) return fail(`No room. ${freeSpace(game)} slots left.`);
+    const q = quoteBuy(game, drug, qty);
+    if (q.total > game.resources.cash) return fail(`You need ${money(q.total)}.`);
+    game.resources.cash -= q.total;
+    addDrugs(game, drug, qty, q.total / qty);
+    game.market[game.world.currentCity].pressure[drug] -= qty;
+    game.stats.totalBought += qty;
+    generatePrices(game);
+    return { success: true, message: `Bought ${qty} ${drug} for ${money(q.total)}.`, cost: q.total, qty };
+  }
+
+  function sellDrug(game, drug, qty) {
+    qty = Math.floor(qty);
+    if (!(qty > 0)) return fail('Enter a quantity.');
+    if (getQty(game, drug) < qty) return fail(`You only have ${getQty(game, drug)} ${drug}.`);
+    const q = quoteSell(game, drug, qty);
+    const quality = getQuality(game, drug), profit = q.total - getAvgCost(game, drug) * qty;
+    game.resources.cash += q.total;
+    removeDrugs(game, drug, qty);
+    game.market[game.world.currentCity].pressure[drug] += qty;
+    recordSale(game, q.total, qty, profit);
+    growCustomers(game, qty, quality);
+    generatePrices(game);
+    return { success: true, message: `Sold ${qty} ${drug} for ${money(q.total)}.`, revenue: q.total, profit: Math.round(profit), quality, qty };
+  }
+
+  function recordSale(game, revenue, qty, profit) {
+    const s = game.stats;
+    s.totalSold += qty;
+    s.totalSales = (s.totalSales || 0) + 1;
+    s.profitMade += Math.round(profit);
+    s.largestSale = Math.max(s.largestSale || 0, revenue);
+  }
+
+  /** Steady good product builds a local following, which deepens the market. */
+  function growCustomers(game, qty, quality) {
+    const city = game.world.currentCity;
+    game.customerBase ||= {};
+    let gain = Math.min(3, Math.sqrt(qty) * 0.5) * (quality - 45) / 55;
+    if (gain > 0 && window.NPCs && game.crew.some((c) => c.role === 'dealer' && c.alive)) gain *= 1.5;
+    if (gain > 0 && game.crew.some((c) => c.id === 'preacher' && c.alive)) gain *= 1.33;
+    game.customerBase[city] = clamp((game.customerBase[city] || 0) + gain, 0, 200);
+  }
+
+  // ---- Plugs ------------------------------------------------------------
+
   function getAvailableSuppliers(game) {
-    ensureSuppliers(game);
-    var city = game.currentCity;
-    if (!game.suppliers[city]) return [];
-    var day = game.day || 1;
-    return game.suppliers[city].filter(function (s) {
-      return s.bustedUntilDay <= day;
+    game.supplierState ||= {};
+    return (SUPPLIERS[game.world.currentCity] || []).map((s) => {
+      const st = game.supplierState[s.id] ||= { relationship: 0, bustedUntilDay: 0, spentDay: 0, spent: 0 };
+      if (st.spentDay !== game.world.day) { st.spentDay = game.world.day; st.spent = 0; }
+      return Object.assign({}, s, st, { busted: st.bustedUntilDay > game.world.day, allowance: supplierAllowance(game, st) });
     });
   }
 
-  /** Find a supplier by ID across all cities. */
-  function findSupplier(game, supplierId) {
-    ensureSuppliers(game);
-    var cities = Object.keys(game.suppliers);
-    for (var i = 0; i < cities.length; i++) {
-      var list = game.suppliers[cities[i]];
-      for (var j = 0; j < list.length; j++) {
-        if (list[j].id === supplierId) return list[j];
-      }
-    }
-    return null;
+  /** Dollar value a plug will front you per day; grows with trust and rep. */
+  function supplierAllowance(game, st) {
+    const cap = 8000 + st.relationship * 900 + Math.min(60000, (game.character.reputation || 0) * 25);
+    return Math.max(0, Math.round(cap - st.spent));
   }
 
-  /**
-   * Buy drugs from a supplier at a discount off market price.
-   * Returns { success, message, cost?, qty? }
-   */
-  function buyFromSupplier(game, supplierId, drugName, qty) {
-    var supplier = findSupplier(game, supplierId);
-    if (!supplier) return { success: false, message: 'Supplier not found.' };
-
-    var day = game.day || 1;
-    if (supplier.bustedUntilDay > day) {
-      return { success: false, message: supplier.name + ' is off the grid right now. Try again in a few days.' };
-    }
-
-    if (supplier.drugs.indexOf(drugName) === -1) {
-      return { success: false, message: supplier.name + ' doesn\'t carry ' + drugName + '.' };
-    }
-
-    // Reliability check: supplier might flake
-    if (Math.random() > supplier.reliability) {
-      return { success: false, message: supplier.name + ' didn\'t show up. Unreliable as usual.' };
-    }
-
-    var marketPrice = (game.prices && game.prices[drugName]) || DRUGS[drugName].base;
-    var relationshipDiscount = 1 - (supplier.relationship / 100) * 0.15; // up to 15% extra off
-    var unitCost = Math.round(marketPrice * supplier.discount * relationshipDiscount);
-    var totalCost = unitCost * qty;
-
-    var cash = (game.dirtyMoney || 0) + (game.cleanMoney || 0);
-    if (totalCost > cash) {
-      return { success: false, message: 'Not enough cash. Need $' + totalCost.toLocaleString() + '.' };
-    }
-
-    // Check inventory space
-    var inventoryUsed = getInventoryCount(game);
-    var inventoryMax = game.inventoryMax || 100;
-    if (inventoryUsed + qty > inventoryMax) {
-      return { success: false, message: 'Not enough inventory space. ' + (inventoryMax - inventoryUsed) + ' slots left.' };
-    }
-
-    // Deduct cash (prefer dirty money first)
-    deductCash(game, totalCost);
-
-    // Add to inventory
-    if (!game.inventory) game.inventory = {};
-    if (!game.inventory[drugName]) {
-      game.inventory[drugName] = { qty: 0, quality: 100 };
-    }
-    game.inventory[drugName].qty += qty;
-
-    // Busted check for supplier
-    if (supplier.canGetBusted && Math.random() < 0.05) {
-      supplier.bustedUntilDay = day + randInt(3, 7);
-    }
-
-    // Small relationship boost from doing business
-    supplier.relationship = Math.min(100, supplier.relationship + 1);
-
-    return {
-      success: true,
-      message: 'Bought ' + qty + 'x ' + drugName + ' from ' + supplier.name + ' for $' + totalCost.toLocaleString() + '.',
-      cost: totalCost,
-      qty: qty
-    };
+  function supplierPrice(game, supplier, drug) {
+    const st = game.supplierState[supplier.id];
+    const f = 0.99 - (1 - supplier.discount) * 0.25 - (st.relationship / 100) * 0.12;
+    return Math.max(1, Math.round(quoteMid(game, drug, game.world.currentCity, true) * f));
   }
 
-  /** Improve relationship with a supplier (gift, favour, etc.). */
-  function improveRelationship(game, supplierId, amount) {
-    var supplier = findSupplier(game, supplierId);
-    if (!supplier) return { success: false, message: 'Supplier not found.' };
-    amount = amount || 5;
-    supplier.relationship = Math.min(100, supplier.relationship + amount);
-    return {
-      success: true,
-      message: 'Relationship with ' + supplier.name + ' improved to ' + supplier.relationship + '.',
-      relationship: supplier.relationship
-    };
+  function buyFromSupplier(game, supplierId, drug, qty) {
+    const s = getAvailableSuppliers(game).find((x) => x.id === supplierId);
+    if (!s) return fail('They are not in this city.');
+    if (s.busted) return fail(`${s.name} is lying low until day ${s.bustedUntilDay}.`);
+    if (!s.drugs.includes(drug)) return fail(`${s.name} doesn't carry ${drug}.`);
+    qty = Math.floor(qty);
+    if (!(qty > 0)) return fail('Enter a quantity.');
+    const total = supplierPrice(game, s, drug) * qty, st = game.supplierState[supplierId];
+    if (qty > freeSpace(game)) return fail(`No room. ${freeSpace(game)} slots left.`);
+    if (total > s.allowance) return fail(`${s.name} will only move ${money(s.allowance)} more to you today.`);
+    if (total > game.resources.cash) return fail(`You need ${money(total)}.`);
+    if (Math.random() > s.reliability) {
+      st.spent += Math.round(total / 2);
+      return fail(`${s.name} came up short. Try again or come back tomorrow.`);
+    }
+    game.resources.cash -= total;
+    addDrugs(game, drug, qty, total / qty);
+    st.spent += total;
+    st.relationship = Math.min(100, st.relationship + 2 + Math.min(6, total / 8000));
+    game.stats.totalBought += qty;
+    game.supplierRelations ||= {};
+    game.supplierRelations[supplierId] = st.relationship;
+    if (s.canGetBusted && Math.random() < 0.04) st.bustedUntilDay = game.world.day + randInt(3, 6);
+    return { success: true, message: `${s.name} sold you ${qty} ${drug} for ${money(total)}.`, cost: total, qty };
   }
 
-  // ----------------------------------------------------------
-  // Inventory Helpers
-  // ----------------------------------------------------------
+  // ---- Lab --------------------------------------------------------------
 
-  function getInventoryCount(game) {
-    if (!game.inventory) return 0;
-    var total = 0;
-    Object.keys(game.inventory).forEach(function (d) {
-      total += game.inventory[d].qty || 0;
-    });
-    return total;
+  function labCapacity(game) {
+    const cooks = game.crew.filter((c) => c.role === 'cook' && c.alive).length;
+    const cap = 25 + cooks * 30 + (hasPerk(game, 'the_cook') ? 20 : 0);
+    const used = game.lab && game.lab.day === game.world.day ? game.lab.used : 0;
+    return { cap, left: Math.max(0, cap - used) };
   }
 
-  function deductCash(game, amount) {
-    var remaining = amount;
-    // Spend dirty money first
-    if (game.dirtyMoney && game.dirtyMoney > 0) {
-      var fromDirty = Math.min(game.dirtyMoney, remaining);
-      game.dirtyMoney -= fromDirty;
-      remaining -= fromDirty;
-    }
-    if (remaining > 0 && game.cleanMoney && game.cleanMoney > 0) {
-      var fromClean = Math.min(game.cleanMoney, remaining);
-      game.cleanMoney -= fromClean;
-      remaining -= fromClean;
-    }
-    return remaining; // should be 0 if caller checked affordability
+  function useLab(game, n) {
+    if (!game.lab || game.lab.day !== game.world.day) game.lab = { day: game.world.day, used: 0 };
+    game.lab.used += n;
   }
 
-  function getTotalCash(game) {
-    return (game.dirtyMoney || 0) + (game.cleanMoney || 0);
+  const canCut = (game, drug) => {
+    const d = DRUGS[drug];
+    return !!d && !d.crafted && (d.category === 'hard' || d.category === 'pharma' || (d.category === 'soft' && hasPerk(game, 'street_pharmacist')));
+  };
+
+  function cutRatio(game) {
+    if (hasPerk(game, 'breaking_bad')) return 4;
+    return window.NPCs && game.crew.some((c) => c.role === 'cook' && c.alive) ? 3 : 2;
   }
 
-  // ----------------------------------------------------------
-  // Product Cutting
-  // ----------------------------------------------------------
-
-  /**
-   * Cut a product to double quantity at the cost of quality.
-   * Only hard and pharma category drugs can be cut.
-   * Requires "Chemist" skill for better ratios.
-   */
-  function cutProduct(game, drugName, qty) {
-    var drug = DRUGS[drugName];
-    if (!drug) return { success: false, message: 'Unknown drug: ' + drugName };
-
-    if (drug.category !== 'hard' && drug.category !== 'pharma') {
-      return { success: false, message: drugName + ' cannot be cut. Only hard and pharma drugs can be cut.' };
-    }
-
-    if (!game.inventory || !game.inventory[drugName] || game.inventory[drugName].qty < qty) {
-      return { success: false, message: 'Not enough ' + drugName + ' in inventory.' };
-    }
-
-    var hasChemist = game.skills && game.skills.Chemist;
-    var qtyMultiplier = hasChemist ? 2.5 : 2.0;
-    var qualityPenalty = hasChemist ? 0.35 : 0.5;
-
-    var entry = game.inventory[drugName];
-    var originalQty = entry.qty;
-    var addedQty = Math.floor(qty * (qtyMultiplier - 1));
-    entry.qty += addedQty;
-    entry.quality = Math.max(5, Math.round(entry.quality * (1 - qualityPenalty)));
-
-    // Karma hit for cutting dangerous drugs
-    var karmaHit = 0;
-    if (drugName === 'Fentanyl') {
-      karmaHit = -15;
-    } else if (drug.category === 'hard') {
-      karmaHit = -5;
-    } else {
-      karmaHit = -2;
-    }
-    if (game.karma !== undefined) {
-      game.karma = clamp(game.karma + karmaHit, -100, 100);
-    }
-
-    return {
-      success: true,
-      message: 'Cut ' + qty + 'x ' + drugName + '. Inventory: ' + entry.qty + ' (was ' + originalQty + '). Quality now ' + entry.quality + '%.',
-      newQty: entry.qty,
-      quality: entry.quality,
-      karmaChange: karmaHit
-    };
+  /** Stretch product. Purity is conserved, so more units means weaker units. */
+  function previewCut(game, drug, qty) {
+    const ratio = cutRatio(game), have = getQty(game, drug);
+    const added = Math.min(qty * (ratio - 1), freeSpace(game));
+    const filler = hasPerk(game, 'quality_control') ? 0.5 : 0;
+    const q = getQuality(game, drug);
+    return { added, ratio, quality: Math.max(5, (q * have + q * filler * added) / Math.max(1, have + added)) };
   }
 
-  // ----------------------------------------------------------
-  // Customer Base
-  // ----------------------------------------------------------
-
-  function ensureCustomerBase(game, cityName) {
-    if (!game.customerBase) game.customerBase = {};
-    if (!game.customerBase[cityName]) {
-      game.customerBase[cityName] = { street: 5, regular: 0, vip: 0, vipClients: [] };
-    }
-    return game.customerBase[cityName];
+  function cutProduct(game, drug, qty) {
+    qty = Math.floor(qty);
+    if (!canCut(game, drug)) return fail(`${drug} can't be stretched.`);
+    if (!(qty > 0) || getQty(game, drug) < qty) return fail(`Not enough ${drug}.`);
+    if (qty > labCapacity(game).left) return fail(`The lab can only take ${labCapacity(game).left} more units today.`);
+    const p = previewCut(game, drug, qty);
+    if (p.added <= 0) return fail('No room for the extra weight.');
+    const cost = getAvgCost(game, drug) * getQty(game, drug);
+    game.inventory.drugs[drug] += p.added;
+    game.inventory.quality[drug] = p.quality;
+    game.inventory.cost[drug] = cost / game.inventory.drugs[drug];
+    useLab(game, qty);
+    const karma = drug === 'Fentanyl' ? -15 : DRUGS[drug].category === 'hard' ? -5 : -2;
+    window.Core.adjustKarma(game, karma);
+    game.stats.timesCut = (game.stats.timesCut || 0) + 1;
+    return { success: true, message: `Stretched ${drug}: ${p.added} more units, purity now ${Math.round(p.quality)}%.`, karma };
   }
 
-  /** Build up customer base in a city over time. */
-  function buildCustomerBase(game, cityName, tier) {
-    var base = ensureCustomerBase(game, cityName);
-    tier = tier || 'street';
+  const RECIPES = {
+    Designer:   { perk: 'the_cook',   inputs: { Molly: 1, Ketamine: 1 } },
+    'Blue Sky': { perk: 'heisenberg', inputs: { Meth: 1 } }
+  };
 
-    var charismaMod = getStatModifier(game, 'charisma');
-    var gain = Math.max(1, Math.round(rand(1, 3) * charismaMod));
-
-    if (tier === 'street') {
-      base.street += gain;
-    } else if (tier === 'regular') {
-      // Regulars grow slower
-      if (base.street >= 10) {
-        var promoted = Math.min(gain, Math.floor(base.street * 0.1));
-        base.regular += promoted;
-        base.street -= promoted;
-      }
-    } else if (tier === 'vip') {
-      // VIP only if you have regulars and reputation
-      if (base.regular >= 5 && (game.reputation || 0) >= 30) {
-        base.vip += 1;
-        base.regular -= 1;
-        // Assign a named VIP client
-        if (base.vipClients.length < VIP_CLIENTS.length) {
-          var available = VIP_CLIENTS.filter(function (vc) {
-            return base.vipClients.indexOf(vc.name) === -1;
-          });
-          if (available.length > 0) {
-            var chosen = available[randInt(0, available.length - 1)];
-            base.vipClients.push(chosen.name);
-          }
-        }
-      }
+  function cookProduct(game, product, qty) {
+    const r = RECIPES[product];
+    qty = Math.floor(qty);
+    if (!r) return fail('Unknown recipe.');
+    if (!hasPerk(game, r.perk)) return fail('You need the right Chemist perk for that.');
+    if (!(qty > 0)) return fail('Enter a quantity.');
+    if (qty > labCapacity(game).left) return fail(`The lab can only take ${labCapacity(game).left} more units today.`);
+    for (const [d, n] of Object.entries(r.inputs)) if (getQty(game, d) < n * qty) return fail(`You need ${n * qty} ${d}.`);
+    let cost = 0, quality = 100;
+    for (const [d, n] of Object.entries(r.inputs)) {
+      cost += getAvgCost(game, d) * n; quality = Math.min(quality, getQuality(game, d));
+      removeDrugs(game, d, n * qty);
     }
-
-    return {
-      success: true,
-      message: 'Customer base in ' + cityName + ': Street=' + base.street + ', Regular=' + base.regular + ', VIP=' + base.vip,
-      base: Object.assign({}, base)
-    };
+    addDrugs(game, product, qty, cost, quality);
+    useLab(game, qty);
+    return { success: true, message: `Cooked ${qty} ${product} at ${Math.round(quality)}% purity.` };
   }
 
-  /** How much demand exists for a drug in a city based on customer base. */
-  function getCustomerDemand(game, cityName) {
-    var base = ensureCustomerBase(game, cityName);
-    var demand = {};
-    DRUG_NAMES.forEach(function (name) {
-      var drug = DRUGS[name];
-      // Base demand from customer counts weighted by addictiveness
-      var streetDemand = base.street * (1 + drug.addictiveness) * rand(0.5, 1.5);
-      var regularDemand = base.regular * (1.5 + drug.addictiveness) * rand(0.8, 1.2);
-      var vipDemand = base.vip * (2 + drug.addictiveness) * rand(0.9, 1.1);
-      demand[name] = Math.round(streetDemand + regularDemand + vipDemand);
-    });
-    return demand;
+  // ---- Buyer orders -----------------------------------------------------
+
+  const BUYERS = ['A studio engineer', 'A campus rep', 'A hotel concierge', 'A tour manager', 'A stage crew', 'A private chef', 'A bachelor party'];
+
+  function maybeCreateOrder(game) {
+    game.orders ||= [];
+    const day = game.world.day;
+    game.orders = game.orders.filter((o) => o.expires >= day);
+    const connected = hasPerk(game, 'connected');
+    if (game.orders.length >= (connected ? 5 : 3) || Math.random() > (connected ? 0.45 : 0.26)) return null;
+    const vips = window.NPCs ? Object.values(window.NPCs.VIP_CUSTOMERS) : [];
+    const rep = game.character.reputation || 0;
+    const vip = (connected || rep >= 100) && Math.random() < 0.5 ? vips[randInt(0, vips.length - 1)] : null;
+    const cities = window.World.CITIES.map((c) => c.name);
+    const city = vip ? vip.city : cities[randInt(0, cities.length - 1)];
+    // Ask for something the player could plausibly bankroll.
+    const worth = Math.max(4000, game.resources.cash + game.resources.bank);
+    const pool = (vip ? vip.preferredDrugs : DRUG_NAMES).filter((d) => DRUGS[d] && !DRUGS[d].crafted && DRUGS[d].base * 3 <= worth);
+    if (!pool.length) return null;
+    const drug = pool[randInt(0, pool.length - 1)];
+    const budget = worth * rand(0.25, 0.6);
+    const qty = clamp(Math.round(budget / DRUGS[drug].base), 3, Math.max(5, Math.floor(game.inventoryLimit * 0.5)));
+    ensureMarket(game, city);
+    const unit = Math.round(quoteMid(game, drug, city, true) * rand(1.25, vip ? 1.7 : 1.5) / 5) * 5;
+    const order = { id: 'o' + day + '_' + Math.random().toString(36).slice(2, 7), who: vip ? vip.nickname : BUYERS[randInt(0, BUYERS.length - 1)], vip: !!vip, city, drug, qty, unit, expires: day + randInt(3, 6) };
+    game.orders.push(order);
+    return order;
   }
 
-  /**
-   * Sell to a specific customer tier.
-   * Returns { success, message, revenue, reputationChange }
-   */
-  function sellToCustomers(game, drugName, qty, tier) {
-    tier = tier || 'street';
-
-    if (!game.inventory || !game.inventory[drugName] || game.inventory[drugName].qty < qty) {
-      return { success: false, message: 'Not enough ' + drugName + ' to sell.' };
-    }
-
-    var cityName = game.currentCity;
-    var base = ensureCustomerBase(game, cityName);
-
-    // Verify customer availability
-    var customerCount = base[tier] || 0;
-    if (customerCount <= 0) {
-      return { success: false, message: 'No ' + tier + ' customers in ' + cityName + '.' };
-    }
-
-    // Max quantity this tier can absorb
-    var maxBuy;
-    if (tier === 'street') maxBuy = Math.min(qty, customerCount * 2);
-    else if (tier === 'regular') maxBuy = Math.min(qty, customerCount * 5);
-    else maxBuy = Math.min(qty, customerCount * 10);
-
-    var actualQty = Math.min(qty, maxBuy);
-    if (actualQty <= 0) {
-      return { success: false, message: 'Customers can\'t absorb that much right now.' };
-    }
-
-    var marketPrice = (game.prices && game.prices[drugName]) || DRUGS[drugName].base;
-    var entry = game.inventory[drugName];
-    var quality = entry.quality || 100;
-
-    // Price modifiers per tier
-    var tierMultiplier = 1;
-    if (tier === 'regular') tierMultiplier = 1.15;
-    if (tier === 'vip') {
-      tierMultiplier = 1.5;
-      // Check if a VIP client has a preference bonus
-      var vipBonus = 1;
-      if (base.vipClients && base.vipClients.length > 0) {
-        VIP_CLIENTS.forEach(function (vc) {
-          if (base.vipClients.indexOf(vc.name) !== -1 && vc.preferredDrugs.indexOf(drugName) !== -1) {
-            vipBonus = Math.max(vipBonus, vc.spendMultiplier);
-          }
-        });
-      }
-      tierMultiplier *= vipBonus;
-    }
-
-    // Quality modifier: low quality = lower price
-    var qualityMod = 0.5 + (quality / 100) * 0.5; // 50%-100% of price based on quality
-
-    // Charisma modifier
-    var charismaMod = getStatModifier(game, 'charisma');
-
-    var unitPrice = Math.round(marketPrice * tierMultiplier * qualityMod * charismaMod);
-    var revenue = unitPrice * actualQty;
-
-    // Deduct from inventory
-    entry.qty -= actualQty;
-    if (entry.qty <= 0) {
-      delete game.inventory[drugName];
-    }
-
-    // Revenue is dirty money
-    if (!game.dirtyMoney) game.dirtyMoney = 0;
-    game.dirtyMoney += revenue;
-
-    // Track city demand saturation
-    if (!game.cityDemand) game.cityDemand = {};
-    if (!game.cityDemand[cityName]) game.cityDemand[cityName] = {};
-    if (!game.cityDemand[cityName][drugName]) game.cityDemand[cityName][drugName] = 0;
-    game.cityDemand[cityName][drugName] += actualQty;
-
-    // Reputation change based on quality
-    var repChange = 0;
-    if (quality >= 80) repChange = Math.round(actualQty * 0.5);
-    else if (quality >= 50) repChange = 0;
-    else repChange = -Math.round(actualQty * 0.5);
-
-    if (game.reputation !== undefined) {
-      game.reputation = clamp((game.reputation || 0) + repChange, 0, 100);
-    }
-
-    // VIP sales draw more attention
-    if (tier === 'vip') {
-      if (game.heat !== undefined) game.heat = Math.min(100, (game.heat || 0) + 3);
-    }
-
-    return {
-      success: true,
-      message: 'Sold ' + actualQty + 'x ' + drugName + ' to ' + tier + ' customers for $' + revenue.toLocaleString() + '.',
-      revenue: revenue,
-      actualQty: actualQty,
-      reputationChange: repChange
-    };
+  function deliverOrder(game, id) {
+    const i = (game.orders || []).findIndex((o) => o.id === id);
+    if (i < 0) return fail('That order is gone.');
+    const o = game.orders[i];
+    if (o.city !== game.world.currentCity) return fail(`Deliver this in ${o.city}.`);
+    if (getQty(game, o.drug) < o.qty) return fail(`They want ${o.qty} ${o.drug}. You have ${getQty(game, o.drug)}.`);
+    if (getQuality(game, o.drug) < 60) return fail('They tested it. Too weak. They want 60% purity or better.');
+    const revenue = o.unit * o.qty, profit = revenue - getAvgCost(game, o.drug) * o.qty;
+    removeDrugs(game, o.drug, o.qty);
+    game.resources.cash += revenue;
+    recordSale(game, revenue, o.qty, profit);
+    game.orders.splice(i, 1);
+    game.stats.ordersFilled = (game.stats.ordersFilled || 0) + 1;
+    return { success: true, message: `${o.who} paid ${money(revenue)}.`, revenue, profit, order: o };
   }
 
-  // ----------------------------------------------------------
-  // Core Buy / Sell (general market transactions)
-  // ----------------------------------------------------------
+  // ---- Money ------------------------------------------------------------
 
-  /**
-   * Buy drug from the open market at current prices.
-   */
-  function buyDrug(game, drugName, qty, locationModifier) {
-    var drug = DRUGS[drugName];
-    if (!drug) return { success: false, message: 'Unknown drug.' };
-
-    locationModifier = locationModifier || 1;
-    var marketPrice = (game.prices && game.prices[drugName]) || drug.base;
-    var charismaMod = getStatModifier(game, 'charisma');
-    // Charisma lowers buy price
-    var unitCost = Math.round(marketPrice * locationModifier / charismaMod);
-    var totalCost = unitCost * qty;
-
-    if (totalCost > getTotalCash(game)) {
-      return { success: false, message: 'Not enough cash. Need $' + totalCost.toLocaleString() + '.' };
-    }
-
-    var inventoryUsed = getInventoryCount(game);
-    var inventoryMax = game.inventoryMax || 100;
-    if (inventoryUsed + qty > inventoryMax) {
-      return { success: false, message: 'Inventory full. ' + (inventoryMax - inventoryUsed) + ' slots left.' };
-    }
-
-    deductCash(game, totalCost);
-
-    if (!game.inventory) game.inventory = {};
-    if (!game.inventory[drugName]) {
-      game.inventory[drugName] = { qty: 0, quality: 100 };
-    }
-    game.inventory[drugName].qty += qty;
-
-    return {
-      success: true,
-      message: 'Bought ' + qty + 'x ' + drugName + ' for $' + totalCost.toLocaleString() + '.',
-      cost: totalCost,
-      unitCost: unitCost,
-      qty: qty
-    };
-  }
-
-  /**
-   * Sell drug on the open market at current prices.
-   */
-  function sellDrug(game, drugName, qty, locationModifier, customerTier) {
-    var drug = DRUGS[drugName];
-    if (!drug) return { success: false, message: 'Unknown drug.' };
-
-    if (!game.inventory || !game.inventory[drugName] || game.inventory[drugName].qty < qty) {
-      return { success: false, message: 'Not enough ' + drugName + ' in inventory.' };
-    }
-
-    // If a customer tier is specified, delegate to sellToCustomers
-    if (customerTier && customerTier !== 'market') {
-      return sellToCustomers(game, drugName, qty, customerTier);
-    }
-
-    locationModifier = locationModifier || 1;
-    var marketPrice = (game.prices && game.prices[drugName]) || drug.base;
-    var entry = game.inventory[drugName];
-    var quality = entry.quality || 100;
-    var qualityMod = 0.5 + (quality / 100) * 0.5;
-    var charismaMod = getStatModifier(game, 'charisma');
-
-    var unitPrice = Math.round(marketPrice * locationModifier * qualityMod * charismaMod);
-    var revenue = unitPrice * qty;
-
-    entry.qty -= qty;
-    if (entry.qty <= 0) {
-      delete game.inventory[drugName];
-    }
-
-    if (!game.dirtyMoney) game.dirtyMoney = 0;
-    game.dirtyMoney += revenue;
-
-    // Track demand saturation
-    var cityName = game.currentCity;
-    if (cityName) {
-      if (!game.cityDemand) game.cityDemand = {};
-      if (!game.cityDemand[cityName]) game.cityDemand[cityName] = {};
-      if (!game.cityDemand[cityName][drugName]) game.cityDemand[cityName][drugName] = 0;
-      game.cityDemand[cityName][drugName] += qty;
-    }
-
-    return {
-      success: true,
-      message: 'Sold ' + qty + 'x ' + drugName + ' for $' + revenue.toLocaleString() + '.',
-      revenue: revenue,
-      unitPrice: unitPrice,
-      qty: qty
-    };
-  }
-
-  // ----------------------------------------------------------
-  // Money Laundering
-  // ----------------------------------------------------------
-
-  /**
-   * Launder dirty money through owned businesses.
-   * Each business can process a fixed amount per day.
-   * Returns { success, message, laundered }
-   */
-  function launderMoney(game, amount) {
-    if (!game.dirtyMoney || game.dirtyMoney <= 0) {
-      return { success: false, message: 'No dirty money to launder.' };
-    }
-
-    amount = Math.min(amount, game.dirtyMoney);
-
-    // Calculate daily laundering capacity from businesses
-    var businesses = game.businesses || [];
-    if (businesses.length === 0) {
-      return { success: false, message: 'You need to own a business to launder money. Buy a front first.' };
-    }
-
-    var dailyCapacity = 0;
-    businesses.forEach(function (biz) {
-      dailyCapacity += biz.launderCapacity || 5000;
-    });
-
-    // Track how much has been laundered today
-    if (!game.launderedToday) game.launderedToday = 0;
-    var remaining = dailyCapacity - game.launderedToday;
-
-    if (remaining <= 0) {
-      return { success: false, message: 'Businesses are maxed out for today. Capacity resets tomorrow.' };
-    }
-
-    var toLaunder = Math.min(amount, remaining);
-    var fee = Math.round(toLaunder * 0.15); // 15% laundering fee
-    var netClean = toLaunder - fee;
-
-    game.dirtyMoney -= toLaunder;
-    if (!game.cleanMoney) game.cleanMoney = 0;
-    game.cleanMoney += netClean;
-    game.launderedToday += toLaunder;
-
-    return {
-      success: true,
-      message: 'Laundered $' + toLaunder.toLocaleString() + ' through your businesses. Fee: $' + fee.toLocaleString() + '. Clean: $' + netClean.toLocaleString() + '.',
-      laundered: toLaunder,
-      fee: fee,
-      netClean: netClean
-    };
-  }
-
-  /**
-   * Check if dirty money is drawing federal attention.
-   * Called each day by the game loop.
-   */
-  function checkDirtyMoneyHeat(game) {
-    var dirty = game.dirtyMoney || 0;
-    if (dirty > 50000) {
-      var heatGain = Math.round((dirty - 50000) / 10000);
-      if (!game.federalHeat) game.federalHeat = 0;
-      game.federalHeat = Math.min(100, game.federalHeat + heatGain);
-      return {
-        warning: true,
-        message: 'Feds are noticing your cash flow. Federal heat +' + heatGain + '.',
-        federalHeat: game.federalHeat
-      };
-    }
-    return { warning: false };
-  }
-
-  /** Reset daily laundering capacity (called on new day). */
-  function resetDailyLaundering(game) {
-    game.launderedToday = 0;
-  }
-
-  // ----------------------------------------------------------
-  // Loan Shark
-  // ----------------------------------------------------------
+  const MAX_DEBT = 100000;
+  const QUIET_DEPOSIT = 10000;
 
   function borrowMoney(game, amount) {
-    if (!game.debt) game.debt = 0;
-    var maxDebt = 100000;
-
-    if (amount <= 0) return { success: false, message: 'Invalid amount.' };
-    if (game.debt + amount > maxDebt) {
-      return { success: false, message: 'Loan shark won\'t lend more than $' + maxDebt.toLocaleString() + ' total. Current debt: $' + game.debt.toLocaleString() + '.' };
-    }
-
-    game.debt += amount;
-    if (!game.dirtyMoney) game.dirtyMoney = 0;
-    game.dirtyMoney += amount; // loan cash is technically dirty
-
-    return {
-      success: true,
-      message: 'Borrowed $' + amount.toLocaleString() + ' from the loan shark. Total debt: $' + game.debt.toLocaleString() + '.',
-      debt: game.debt
-    };
+    amount = Math.floor(amount);
+    if (!(amount > 0)) return fail('Enter an amount.');
+    const room = MAX_DEBT - game.resources.debt;
+    if (amount > room) return fail(room > 0 ? `Viktor will go ${money(room)} more, no further.` : 'Viktor is done lending to you.');
+    game.resources.debt += amount;
+    game.resources.cash += amount;
+    return { success: true, message: `Borrowed ${money(amount)}. You owe ${money(game.resources.debt)}.` };
   }
 
   function repayDebt(game, amount) {
-    if (!game.debt || game.debt <= 0) {
-      return { success: false, message: 'You don\'t owe anything.' };
-    }
-
-    amount = Math.min(amount, game.debt);
-
-    if (amount > getTotalCash(game)) {
-      return { success: false, message: 'Not enough cash to repay $' + amount.toLocaleString() + '.' };
-    }
-
-    deductCash(game, amount);
-    game.debt -= amount;
-
-    return {
-      success: true,
-      message: 'Repaid $' + amount.toLocaleString() + '. Remaining debt: $' + game.debt.toLocaleString() + '.',
-      debt: game.debt
-    };
+    if (game.resources.debt <= 0) return fail("You don't owe anything.");
+    amount = Math.min(Math.floor(amount), game.resources.debt, game.resources.cash);
+    if (!(amount > 0)) return fail('No cash to pay with.');
+    game.resources.cash -= amount;
+    game.resources.debt -= amount;
+    if (game.resources.debt === 0 && game.stats.debtPaidOffDay === undefined) game.stats.debtPaidOffDay = game.world.day;
+    return { success: true, message: game.resources.debt ? `Paid ${money(amount)}. ${money(game.resources.debt)} to go.` : 'Paid in full. Viktor has no claim on you.' };
   }
 
-  /**
-   * Apply daily interest to loan and check threat levels.
-   * Called each new day by the game loop.
-   * Returns { debt, warning?, combatEncounter? }
-   */
-  function processLoanDaily(game) {
-    if (!game.debt || game.debt <= 0) return { debt: 0 };
-
-    // 10% compound interest per day
-    game.debt = Math.round(game.debt * 1.10);
-
-    var result = { debt: game.debt };
-
-    if (game.debt > 40000) {
-      result.combatEncounter = true;
-      result.warning = 'The loan shark sent goons after you!';
-    } else if (game.debt > 30000) {
-      result.warning = 'The loan shark is getting impatient. "You better have my money soon..."';
-    }
-
-    // Bad ending check
-    if ((game.day || 1) >= 30 && game.debt > 0) {
-      result.badEnding = true;
-      result.warning = 'Day 30 reached with outstanding debt. The loan shark caught up to you...';
-    }
-
-    return result;
+  /** Cash you can bank today before the paperwork draws federal attention. */
+  function quietDepositLimit(game) {
+    const cap = (game.businesses || []).reduce((s, b) => s + (b.launderPerDay || 0), 0) * (hasPerk(game, 'money_launderer') ? 2 : 1);
+    const used = game.deposits && game.deposits.day === game.world.day ? game.deposits.total : 0;
+    return { cap: QUIET_DEPOSIT + cap, left: Math.max(0, QUIET_DEPOSIT + cap - used) };
   }
-
-  // ----------------------------------------------------------
-  // Bank
-  // ----------------------------------------------------------
 
   function depositBank(game, amount) {
-    if (amount <= 0) return { success: false, message: 'Invalid amount.' };
-
-    var cash = getTotalCash(game);
-    if (amount > cash) {
-      return { success: false, message: 'Not enough cash on hand.' };
+    amount = Math.min(Math.floor(amount), game.resources.cash);
+    if (!(amount > 0)) return fail('No cash to deposit.');
+    const over = Math.max(0, amount - quietDepositLimit(game).left);
+    if (!game.deposits || game.deposits.day !== game.world.day) game.deposits = { day: game.world.day, total: 0 };
+    game.deposits.total += amount;
+    game.resources.cash -= amount;
+    game.resources.bank += amount;
+    let heat = 0;
+    if (over > 0) {
+      heat = Math.min(25, Math.max(1, Math.round(over / 12000)));
+      window.Core.adjustFederal(game, heat);
     }
-
-    deductCash(game, amount);
-    if (!game.bankBalance) game.bankBalance = 0;
-    game.bankBalance += amount;
-
-    return {
-      success: true,
-      message: 'Deposited $' + amount.toLocaleString() + ' in the bank. Balance: $' + game.bankBalance.toLocaleString() + '.',
-      bankBalance: game.bankBalance
-    };
+    return { success: true, federal: heat, message: `Deposited ${money(amount)}.` + (heat ? ` The bank filed a report: federal heat +${heat}.` : '') };
   }
 
   function withdrawBank(game, amount) {
-    if (amount <= 0) return { success: false, message: 'Invalid amount.' };
-
-    if (!game.bankBalance || amount > game.bankBalance) {
-      return { success: false, message: 'Insufficient bank balance.' };
-    }
-
-    game.bankBalance -= amount;
-    if (!game.cleanMoney) game.cleanMoney = 0;
-    game.cleanMoney += amount; // bank money comes out clean
-
-    return {
-      success: true,
-      message: 'Withdrew $' + amount.toLocaleString() + ' from the bank. Balance: $' + game.bankBalance.toLocaleString() + '.',
-      bankBalance: game.bankBalance
-    };
+    amount = Math.min(Math.floor(amount), game.resources.bank);
+    if (!(amount > 0)) return fail('The account is empty.');
+    game.resources.bank -= amount;
+    game.resources.cash += amount;
+    return { success: true, message: `Withdrew ${money(amount)}.` };
   }
 
-  /**
-   * Federal seizure check. If federal heat > 80, bank funds are at risk.
-   * Called when federal heat changes or on certain events.
-   */
-  function checkFederalSeizure(game) {
-    var federalHeat = game.federalHeat || 0;
-    if (federalHeat > 80 && game.bankBalance && game.bankBalance > 0) {
-      // Probability of seizure scales with heat
-      var seizureChance = (federalHeat - 80) / 100; // 0-20% chance
-      if (Math.random() < seizureChance) {
-        var seized = game.bankBalance;
-        game.bankBalance = 0;
-        return {
-          seized: true,
-          amount: seized,
-          message: 'FEDERAL SEIZURE: The feds froze and seized $' + seized.toLocaleString() + ' from your bank account!'
-        };
-      }
-    }
-    return { seized: false };
-  }
-
-  // ----------------------------------------------------------
-  // Day-End Economy Processing
-  // ----------------------------------------------------------
-
-  /**
-   * Called at the start of each new day to process economy events:
-   * - Reset demand saturation slightly
-   * - Process loan interest
-   * - Check dirty money heat
-   * - Reset laundering capacity
-   */
+  /** Overnight money risk: fat rolls attract the feds, and the feds take accounts. */
   function processDayEnd(game) {
-    var results = [];
-
-    // Decay city demand saturation (demand recovers over time)
-    if (game.cityDemand) {
-      Object.keys(game.cityDemand).forEach(function (city) {
-        Object.keys(game.cityDemand[city]).forEach(function (drug) {
-          game.cityDemand[city][drug] = Math.max(0, game.cityDemand[city][drug] - 5);
-        });
-      });
+    const out = [];
+    if (game.resources.cash > 100000) {
+      const g = Math.min(6, Math.max(1, Math.round((game.resources.cash - 100000) / 60000)));
+      window.Core.adjustFederal(game, g);
+      out.push({ kind: 'federal', message: `Sitting on ${money(game.resources.cash)} in cash is getting noticed. Federal heat +${g}.` });
     }
-
-    // Loan shark
-    var loanResult = processLoanDaily(game);
-    if (loanResult.warning) results.push(loanResult);
-
-    // Dirty money heat
-    var heatResult = checkDirtyMoneyHeat(game);
-    if (heatResult.warning) results.push(heatResult);
-
-    // Federal seizure check
-    var seizureResult = checkFederalSeizure(game);
-    if (seizureResult.seized) results.push(seizureResult);
-
-    // Reset laundering
-    resetDailyLaundering(game);
-
-    return results;
+    if (game.heat.federal > 80 && game.resources.bank > 0 && Math.random() < (game.heat.federal - 70) / 100) {
+      const seized = Math.floor(game.resources.bank * rand(0.4, 0.8));
+      game.resources.bank -= seized;
+      out.push({ kind: 'seizure', message: `Federal agents froze your account and seized ${money(seized)}.`, amount: seized });
+    }
+    return out;
   }
-
-  // ----------------------------------------------------------
-  // Public API
-  // ----------------------------------------------------------
 
   window.Economy = {
-    DRUGS: DRUGS,
-    DRUG_NAMES: DRUG_NAMES,
-    SUPPLIERS: SUPPLIERS,
-    VIP_CLIENTS: VIP_CLIENTS,
-
-    // Pricing
-    generatePrices: generatePrices,
-    getPriceTrend: getPriceTrend,
-    ensurePriceHistory: ensurePriceHistory,
-
-    // Supply chain
-    getAvailableSuppliers: getAvailableSuppliers,
-    buyFromSupplier: buyFromSupplier,
-    improveRelationship: improveRelationship,
-
-    // Cutting
-    cutProduct: cutProduct,
-
-    // Customer base
-    buildCustomerBase: buildCustomerBase,
-    getCustomerDemand: getCustomerDemand,
-    sellToCustomers: sellToCustomers,
-
-    // Core buy/sell
-    buyDrug: buyDrug,
-    sellDrug: sellDrug,
-
-    // Money laundering
-    launderMoney: launderMoney,
-    checkDirtyMoneyHeat: checkDirtyMoneyHeat,
-    resetDailyLaundering: resetDailyLaundering,
-
-    // Loan shark
-    borrowMoney: borrowMoney,
-    repayDebt: repayDebt,
-    processLoanDaily: processLoanDaily,
-
-    // Bank
-    depositBank: depositBank,
-    withdrawBank: withdrawBank,
-    checkFederalSeizure: checkFederalSeizure,
-
-    // Day processing
-    processDayEnd: processDayEnd,
-
-    // Utilities
-    getInventoryCount: getInventoryCount,
-    getTotalCash: getTotalCash
+    DRUGS, DRUG_NAMES, SUPPLIERS, RECIPES, MAX_DEBT,
+    generatePrices, tickMarkets, ensureMarket, getPriceTrend, quoteBuy, quoteSell, quoteMid, maxAffordable, freeSpace,
+    addDrugs, removeDrugs, getQty, getQuality, getAvgCost, getInventoryCount,
+    buyDrug, sellDrug,
+    getAvailableSuppliers, supplierPrice, buyFromSupplier,
+    canCut, cutProduct, previewCut, cookProduct, labCapacity,
+    maybeCreateOrder, deliverOrder,
+    borrowMoney, repayDebt, depositBank, withdrawBank, quietDepositLimit, processDayEnd
   };
-
 })();

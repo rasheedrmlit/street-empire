@@ -1,0 +1,201 @@
+import * as THREE from 'three';
+import { U } from './materials.js';
+import { rng, CITIES } from './cities.js';
+import { kit } from './builder.js';
+
+const tmp = new THREE.Object3D(), col = new THREE.Color();
+const PAINT = [0x0c0d0f, 0x0c0d0f, 0x8f9498, 0xc9ccce, 0xdedcd6, 0x4b0f12, 0x14243c, 0x2f3437, 0x5c5347, 0x1e3230];
+const KINDS = ['sedan', 'suv', 'van', 'taxi', 'police'];
+
+/** Every car on screen, redrawn from scratch each frame through one mesh per body type. */
+export class Fleet {
+  constructor(scene, cap = 64) {
+    const K = kit(); this.meshes = {};
+    KINDS.forEach((k) => { const m = new THREE.InstancedMesh(K.cars[k], K.car, cap); m.setColorAt(0, col.set(0)); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); this.meshes[k] = m; });
+    const pool = (color, gain, shape) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
+      uniforms: { uNight: U.uNight, uC: { value: new THREE.Color(color) } },
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec2 vU; uniform vec3 uC; uniform float uNight; void main(){ float x = (vU.x - .5) * 2., y = vU.y; ${shape} gl_FragColor = vec4(uC * a * uNight * ${gain}, 1.); }` });
+    const make = (g, m) => { const o = new THREE.InstancedMesh(g, m, cap * 2); o.count = 0; o.frustumCulled = false; o.renderOrder = 2; scene.add(o); return o; };
+    this.head = make(new THREE.PlaneGeometry(6.5, 17).rotateX(-Math.PI / 2).translate(0, 0.05, -10.4), pool(0xffe9c8, '.13', 'float w = .22 + .75 * y; float a = exp(-pow(abs(abs(x) - .16) / w * 1.9, 2.)) * smoothstep(0., .1, y) * pow(1. - y, 1.5) * 1.6;'));
+    this.tail = make(new THREE.PlaneGeometry(3.6, 4.2).rotateX(-Math.PI / 2).translate(0, 0.05, 3.9), pool(0xff1a10, '.3', 'float a = pow(max(0., 1. - length(vec2(x, y * 2. - 1.4))), 2.) ;'));
+    // Soft contact shadow so cars sit on the road at any quality level
+    const shade = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying vec2 vU; void main(){ vec2 p = abs(vU - .5) * 2.; float a = smoothstep(1., .55, p.x) * smoothstep(1., .72, p.y); gl_FragColor = vec4(0., 0., 0., a * .8); }' });
+    this.shade = make(new THREE.PlaneGeometry(2.7, 5.9).rotateX(-Math.PI / 2).translate(0, 0.035, 0), shade); this.shade.renderOrder = 1;
+  }
+  begin() { KINDS.forEach((k) => { this.meshes[k].count = 0; }); this.head.count = this.tail.count = this.shade.count = 0; }
+  put(kind, x, y, z, ry, color, roll = 0, lights = true, pitch = 0) {
+    const m = this.meshes[kind]; if (m.count >= m.instanceMatrix.count) return;
+    tmp.position.set(x, y, z); tmp.rotation.set(pitch, ry, roll, 'YXZ'); tmp.scale.setScalar(1); tmp.updateMatrix();
+    m.setMatrixAt(m.count, tmp.matrix); m.setColorAt(m.count, col.set(color)); m.count++;
+    tmp.rotation.set(0, ry, 0); tmp.updateMatrix(); this.shade.setMatrixAt(this.shade.count++, tmp.matrix);
+    if (lights) { this.head.setMatrixAt(this.head.count++, tmp.matrix); this.tail.setMatrixAt(this.tail.count++, tmp.matrix); }
+  }
+  end() { [...KINDS.map((k) => this.meshes[k]), this.head, this.tail, this.shade].forEach((m) => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }); }
+}
+
+const LANES = [[2.8, -1], [6.2, -1], [-2.8, 1], [-6.2, 1]];
+const cyc = () => (U.uTime.value / 26) % 1;
+
+export class Street {
+  constructor(scene) {
+    const K = kit(); this.group = new THREE.Group(); scene.add(this.group);
+    this.max = 150; this.walkers = new THREE.InstancedMesh(K.walkerGeo.clone(), K.walker, this.max);
+    this.gait = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 2), 2); this.walkers.geometry.setAttribute('aGait', this.gait);
+    this.walkers.setColorAt(0, col.set(0)); this.walkers.castShadow = true; this.walkers.frustumCulled = false; this.group.add(this.walkers);
+    this.people = []; this.cars = []; this.parked = []; this.props = [];
+  }
+  populate(city, night, weather) {
+    const cfg = CITIES[city], r = rng(city + night), busy = (0.45 + cfg.density * 0.75) * (night ? 0.75 : 1);
+    this.cars = []; this.parked = []; this.people = [];
+    const kind = () => { const a = r(); return a < (cfg.taxis || 0.05) ? 'taxi' : a < 0.93 ? (r() < 0.55 ? 'sedan' : r() < 0.75 ? 'suv' : 'van') : 'police'; };
+    const paint = (k) => (k === 'taxi' ? 0xd99a12 : k === 'police' ? 0xe6e8ea : k === 'van' && r() < 0.6 ? 0xd8d8d2 : PAINT[Math.floor(r() * PAINT.length)]);
+    LANES.forEach(([x, d], i) => { let z = 70; while (z > -520) { z -= 11 + r() * 56 / busy; let k = kind(); if (k === 'police') k = 'sedan'; this.cars.push({ x, d, lane: i, z, k, c: paint(k), v: 8, top: 10 + r() * 5 }); } });
+    for (const s of [-1, 1]) for (let z = 56; z > -260; z -= 6.4 + r() * 1.4) { const cz = ((z + 45) % 90 + 90) % 90 - 45; if (Math.abs(cz) > 17 && r() < 0.62 && !(s < 0 && z < 6 && z > -9)) { let k = kind(); if (k === 'police' || k === 'taxi') k = 'sedan'; this.parked.push([k, s * 9.75, z, s > 0 ? 0 : Math.PI, paint(k)]); } }
+    const n = Math.min(this.max - 24, Math.round(95 * busy * (weather === 'rain' || weather === 'storm' ? 0.5 : 1)));
+    const cloth = [0x1b1d22, 0x2b3038, 0x3a2a24, 0x5a1f22, 0x23384c, 0x6d6a62, 0x8a8478, 0x30402f, 0xa9a398, 0x10141a];
+    for (let i = 0; i < n; i++) { const s = r() < 0.5 ? -1 : 1, d = r() < 0.5 ? -1 : 1; this.people.push({ x: s * (13.6 + r() * 2.6), z: 60 - r() * 260, d, v: 1.05 + r() * 0.6, c: cloth[Math.floor(r() * cloth.length)], s: 0.93 + r() * 0.13, p: r() * 6 }); }
+    // The line outside the club
+    for (let i = 0; i < 9; i++) this.people.push({ x: -15.2 + (r() - 0.5) * 0.5, z: -4.6 - i * 0.95, d: 1, v: 0, turn: (r() - 0.5) * 2.4, c: cloth[Math.floor(r() * 10)], s: 0.95 + r() * 0.1, p: 0 });
+    this.people.push({ x: -16, z: -3.1, v: 0, d: 1, turn: -1.57, c: 0x08090a, s: 1.1, p: 0 }, { x: -16, z: 1.2, v: 0, d: 1, turn: -1.57, c: 0x08090a, s: 1.12, p: 0 });
+    // House and dock hands
+    [[-405.7, -6, 1.2], [-405.4, -7.3, -0.9], [-394.2, -21, 2], [436.5, -14, -1.4], [437.4, -15.2, 1.9], [443.6, -31, 2.6]].forEach(([x, z, t]) => this.people.push({ x, z, v: 0, d: 1, turn: t, c: cloth[Math.floor(r() * 10)], s: 1, p: 0 }));
+  }
+  update(dt, fleet) {
+    const c = cyc(), green = c < 0.5;
+    for (const o of this.cars) {
+      let gap = 200, lead = 99; const p = o.z * o.d; // progress along travel direction
+      for (const q of this.cars) if (q !== o && q.lane === o.lane) { const g = q.z * q.d - p; if (g > 0 && g < gap) { gap = g; lead = q.v; } }
+      gap -= 7;
+      if (!green) { const line = Math.ceil((p + 14.8) / 90) * 90 - 14.8 - 2.6, g = line - p; if (g > 0 && g < 46 && g > (o.v * o.v) / 14 - 1 && g < gap) { gap = g; lead = 0; } }
+      const want = Math.min(o.top, Math.max(0, lead * 0.8 + (gap - 1.5) * 0.55)), acc = THREE.MathUtils.clamp((want - o.v) * 1.6, -7.5, 2.6);
+      o.v = Math.max(0, o.v + acc * dt); o.z += o.v * o.d * dt; o.pitch = THREE.MathUtils.lerp(o.pitch || 0, -acc * 0.0035, Math.min(1, dt * 6));
+      if (o.d < 0 && o.z < -520) o.z = 76; else if (o.d > 0 && o.z > 76) o.z = -520;
+      if (this.props.length && o.z > -30) continue;
+      fleet.put(o.k, o.x, 0, o.z, o.d < 0 ? 0 : Math.PI, o.c, 0, true, -o.pitch);
+    }
+    this.parked.forEach((p) => !(this.props.length && p[2] > -16) && fleet.put(p[0], p[1], 0, p[2], p[3], p[4], 0, false));
+    this.props.forEach((p) => fleet.put(p.k, p.x, 0, p.z, p.ry, p.c, 0, p.lights !== false));
+    let i = 0; const g = this.gait.array;
+    const draw = (x, y, z, ry, s, color, v, p) => { if (i >= this.max) return; tmp.position.set(x, y, z); tmp.rotation.set(0, ry, 0); tmp.scale.set(s, s, s); tmp.updateMatrix(); this.walkers.setMatrixAt(i, tmp.matrix); this.walkers.setColorAt(i, col.set(color)); g[i * 2] = v / 1.4; g[i * 2 + 1] = p; i++; };
+    for (const o of this.people) {
+      if (o.v) { o.z += o.v * o.d * dt; if (o.z > 60) o.z = -200; if (o.z < -200) o.z = 60; }
+      const cz = Math.abs(((o.z + 45) % 90 + 90) % 90 - 45), y = Math.abs(o.x) < 100 ? (cz < 9 ? 0 : 0.16) : 0;
+      draw(o.x, y, o.z, o.v ? (o.d < 0 ? 0 : Math.PI) : o.turn, o.s, o.c, o.v, o.p);
+    }
+    this.figures && this.figures.forEach((f) => draw(f.x, 0, f.z, f.ry, f.s || 1.02, f.c, 0, 0));
+    this.walkers.count = i; this.walkers.instanceMatrix.needsUpdate = this.walkers.instanceColor.needsUpdate = this.gait.needsUpdate = true;
+  }
+}
+
+export function makeRain(scene) {
+  const N = 5200, p = new Float32Array(N * 6), e = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++) { const x = Math.random(), y = Math.random(), z = Math.random(); p.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uRain: U.uRain, uNight: U.uNight, uLamp: U.uLamp, uDrive: { value: 0 } },
+    vertexShader: `attribute float aEnd; uniform float uTime, uRain, uDrive; varying float vA; varying float vH;
+      void main(){ vec3 b = vec3(46., 26., 46.); float sp = 21. + 6. * fract(position.x * 91.);
+        vec3 w = position * b; w.y -= uTime * sp; w.x += uTime * 1.6; w.z += uTime * uDrive;
+        vec3 o = cameraPosition - b * .5; w = o + mod(w - o, b);
+        w -= vec3(1.6, -sp, uDrive) * .021 * aEnd; vH = w.y;
+        vA = step(fract(position.z * 57.), uRain) * (1. - aEnd * .8); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); if (w.y < 0.) gl_Position.z = 9e9; }`,
+    fragmentShader: 'varying float vA, vH; uniform float uNight; uniform vec3 uLamp; void main(){ vec3 c = mix(vec3(.62,.68,.74), mix(vec3(.1,.12,.16), uLamp, .45 * smoothstep(9., 2., vH)), uNight); gl_FragColor = vec4(c, vA * .3); }' });
+  const l = new THREE.LineSegments(g, m); l.frustumCulled = false; l.renderOrder = 5; l.visible = false; scene.add(l);
+  return l;
+}
+
+/** Steam vents and the crane/tower beacons. */
+export function makeSteam(scene) {
+  const vents = [[3.9, -14], [-5.2, -52], [7.4, 8], [-1.5, -96], [5.4, -124]], per = 14, m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uNight: U.uNight, uLamp: U.uLamp },
+    vertexShader: 'attribute vec2 aS; varying vec2 vU; varying float vT, vS; uniform float uTime; void main(){ vU = uv - .5; float t = fract(uTime * .11 + aS.x); vT = t; vS = aS.y; vec3 w = (instanceMatrix * vec4(0.,0.,0.,1.)).xyz; w.y += t * 5.4; w.x += t * t * 2.6 + .5 * sin(uTime * .7 + aS.y * 9.) * t; vec4 v = viewMatrix * vec4(w, 1.); v.xy += position.xy * (.7 + t * 3.6); gl_Position = projectionMatrix * v; }',
+    fragmentShader: 'varying vec2 vU; varying float vT, vS; uniform float uNight, uTime; uniform vec3 uLamp; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } void main(){ float r = length(vU) * 2.; float a = smoothstep(1., .1, r) * smoothstep(0., .12, vT) * pow(1. - vT, 1.4) * smoothstep(.2, .75, n(vU * 4. + vS * 20. + vec2(0., -uTime * .3)) * .6 + n(vU * 9. + vS * 9.) * .4 + .15); gl_FragColor = vec4(mix(vec3(.75), uLamp * .34, uNight), a * .34); }' });
+  const g = new THREE.PlaneGeometry(1, 1), s = new Float32Array(vents.length * per * 2), mesh = new THREE.InstancedMesh(g, m, vents.length * per);
+  vents.forEach(([x, z], v) => { for (let i = 0; i < per; i++) { const k = v * per + i; tmp.position.set(x, 0, z); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); mesh.setMatrixAt(k, tmp.matrix); s[k * 2] = i / per; s[k * 2 + 1] = Math.random(); } });
+  g.setAttribute('aS', new THREE.InstancedBufferAttribute(s, 2)); mesh.frustumCulled = false; mesh.renderOrder = 4; scene.add(mesh);
+  return mesh;
+}
+
+export function makeBeacons(list) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3));
+  const p = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uNight: U.uNight },
+    vertexShader: 'uniform float uTime, uNight; varying float vA; void main(){ vec4 v = viewMatrix * vec4(position, 1.); vA = uNight * smoothstep(.2, 1., sin(uTime * 2.4 + position.x)); gl_Position = projectionMatrix * v; gl_PointSize = clamp(2600. / -v.z, 3., 22.); }',
+    fragmentShader: 'varying float vA; void main(){ float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(1., .07, .04) * pow(max(0., 1. - r), 2.) * vA * 6., 1.); }' }));
+  p.frustumCulled = false; return p;
+}
+
+/** Search helicopter: strobes, a beam, and a pool of light on the street. */
+export class Heli {
+  constructor(scene) {
+    const g = this.g = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x14181d, roughness: 0.4, metalness: 0.4 });
+    const add = (geo, x, y, z, m = dark) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    add(new THREE.CapsuleGeometry(1.1, 2.6, 6, 14).rotateX(Math.PI / 2), 0, 0, 0); add(new THREE.CylinderGeometry(0.16, 0.42, 5.4, 8).rotateX(Math.PI / 2), 0, 0.3, 4.4); add(new THREE.BoxGeometry(0.12, 1.6, 0.9), 0, 0.9, 7);
+    [-1, 1].forEach((s) => add(new THREE.CylinderGeometry(0.06, 0.06, 4, 6).rotateX(Math.PI / 2), s, -1.6, 0)); this.rotor = add(new THREE.BoxGeometry(10.6, 0.05, 0.3), 0, 1.6, 0);
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 1, 1, 28, 1, true).translate(0, -0.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNight: U.uNight },
+      vertexShader: 'varying float vY; varying float vF; void main(){ vY = -position.y; vec3 n = normalize(normalMatrix * normal); vec4 v = modelViewMatrix * vec4(position, 1.); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }', fragmentShader: 'varying float vY, vF; uniform float uNight; void main(){ gl_FragColor = vec4(vec3(.8,.9,1.) * pow(vF, 2.) * (1. - vY * .72) * .16 * uNight, 1.); }' }));
+    scene.add(g, this.beam); this.on = false; this.set(false);
+  }
+  set(on) { this.on = on; this.g.visible = this.beam.visible = on; if (!on) U.uSpot.value.w = 0; }
+  update(t) {
+    if (!this.on) return;
+    const x = Math.sin(t * 0.16) * 30, z = -70 + Math.cos(t * 0.11) * 46, sx = Math.sin(t * 0.37) * 11, sz = -44 + Math.sin(t * 0.23) * 38;
+    this.g.position.set(x, 62, z); this.g.rotation.set(0.1, Math.atan2(sx - x, sz - z) + Math.PI, 0); this.rotor.rotation.y = t * 31;
+    U.uSpot.value.set(sx, sz, 5.5, 4.2 * U.uNight.value);
+    const to = new THREE.Vector3(sx, 0, sz), from = this.g.position, d = to.clone().sub(from), L = d.length();
+    this.beam.position.copy(from); this.beam.scale.set(5.5, L, 5.5); this.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize());
+  }
+}
+
+const JACKET = { boss: 0xd9d2c4, enforcer: 0x14161a, dealer: 0x8a5a2b, chemist: 0x4f8f8a, grower: 0x3f6a33, hauler: 0xb5531c };
+
+/** Two sides in the street, with tracers, flashes and people going down. */
+export class Skirmish {
+  constructor(scene) {
+    const K = kit(); this.scene = scene; this.units = new Map(); this.fx = [];
+    this.mesh = new THREE.InstancedMesh(K.armedGeo.clone(), K.walker, 16); this.mesh.geometry.setAttribute('aGait', new THREE.InstancedBufferAttribute(new Float32Array(32), 2));
+    this.mesh.setColorAt(0, col.set(0)); this.mesh.castShadow = true; this.mesh.frustumCulled = false; this.mesh.count = 0; scene.add(this.mesh);
+    this.light = new THREE.PointLight(0xffc27a, 0, 26, 1.6); scene.add(this.light);
+    const add = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.tracers = [...Array(12)].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 1).translate(0, 0, 0.5), add(0xffd9a0)); m.visible = false; scene.add(m); return m; });
+    this.blast = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 1 }, uTime: U.uTime },
+      vertexShader: 'varying vec3 vP; varying float vF; uniform float uK; void main(){ vP = position; vec3 n = normalize(normalMatrix * normal); vec4 v = modelViewMatrix * vec4(position, 1.); vF = max(0., dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'varying vec3 vP; varying float vF; uniform float uK, uTime; void main(){ float n = .5 + .5 * sin(vP.x * 9. + uTime * 7.) * sin(vP.y * 8. - uTime * 11.) * sin(vP.z * 10.); gl_FragColor = vec4(mix(vec3(1., .22, .03), vec3(1., .75, .3), n) * pow(vF, 1.6) * (.4 + n) * pow(1. - uK, 1.4) * 1.1, 1.); }' }));
+    this.blast.visible = false; scene.add(this.blast); this.on = false;
+    const wall = K.pave; this.walls = new THREE.Group(); this.walls.visible = false; scene.add(this.walls);
+    [[-4.6, -5.5], [-1.4, -5.3], [1.9, -5.5], [5, -5.2], [-5, 2.1], [-1.6, 1.9], [1.8, 2.1], [5, 1.9]].forEach(([x, z], i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.86, 0.42), wall); m.position.set(x, 0.43, z); m.rotation.y = ((i * 37) % 7 - 3) * 0.05; m.castShadow = m.receiveShadow = true; this.walls.add(m); });
+  }
+  set(units, colors = {}) {
+    if (!units && !this.on) return; this.on = !!units; this.mesh.visible = this.walls.visible = this.on; if (!units) { this.units.clear(); return; }
+    ['us', 'them'].forEach((side) => { const l = units.filter((u) => u.side === side); l.forEach((u, i) => {
+      const o = this.units.get(u.id) || { x: (i - (l.length - 1) / 2) * Math.min(2.7, 13 / l.length) + (side === 'us' ? -0.4 : 0.3), z: side === 'us' ? 3.2 + (i % 2) * 1.5 : -6.6 - (i % 2) * 1.6, fall: 0, duck: 0, kick: 0, flinch: 0 };
+      Object.assign(o, { side, down: u.down, cover: u.cover, away: u.bought, c: side === 'us' ? JACKET[u.role] : colors.them || 0x5a1f22, s: u.kind === 'boss' || u.role === 'boss' ? 1.12 : u.kind === 'shotgun' ? 1.1 : 1.04 });
+      this.units.set(u.id, o);
+    }); });
+  }
+  head(id) { const o = this.units.get(id); return o && new THREE.Vector3(o.x, 2.15 * o.s - o.duck * 0.55, o.z); }
+  shoot(from, to, miss, heavy) {
+    const a = this.units.get(from), b = this.units.get(to); if (!a || !b) return;
+    a.kick = 1; const n = heavy ? 5 : 3;
+    for (let i = 0; i < n; i++) this.fx.push({ at: i * (heavy ? 0.03 : 0.085), a, b, miss });
+    this.flinchAt = { b, t: 0.14, miss };
+  }
+  explode(id) { const list = [...this.units.values()].filter((o) => o.side === 'them' && !o.down); const m = list.reduce((s, o) => s + o.x, 0) / (list.length || 1); this.boom = 0; this.blast.position.set(m, 0.6, -9.2); const a = this.units.get(id); if (a) a.kick = 1; }
+  update(dt) {
+    let light = 0;
+    this.fx = this.fx.filter((f) => { f.at -= dt; if (f.at > 0) return true;
+      if (!f.m) { f.m = this.tracers.find((m) => !m.visible); if (!f.m) return false; f.life = 0.07; const s = f.a.side === 'us' ? -1 : 1, p = new THREE.Vector3(f.a.x, 1.5 * f.a.s - f.a.duck * 0.5, f.a.z + s * 1.05), q = new THREE.Vector3(f.b.x + (Math.random() - 0.5) * (f.miss ? 2.4 : 0.3), 1.25 + (Math.random() - 0.5) * (f.miss ? 1.2 : 0.3), f.b.z - s * (f.miss ? -6 : 0)); f.m.position.copy(p); f.m.lookAt(q); f.m.scale.set(1, 1, p.distanceTo(q)); f.m.visible = true; this.light.position.copy(p); f.a.flash = 1; }
+      f.life -= dt; f.m.material.opacity = Math.max(0, f.life / 0.07); light = 45; if (f.life <= 0) { f.m.visible = false; return false; } return true; });
+    if (this.flinchAt && (this.flinchAt.t -= dt) <= 0) { if (!this.flinchAt.miss) this.flinchAt.b.flinch = 1; this.flinchAt = null; }
+    if (this.boom !== undefined) { this.boom += dt / 0.75; const k = Math.min(1, this.boom); this.blast.visible = k < 1; this.blast.scale.setScalar(1 + 6 * Math.sqrt(k)); this.blast.scale.y *= 0.62; this.blast.material.uniforms.uK.value = k; this.light.position.set(this.blast.position.x, 2.5, -7); light = Math.max(light, 120 * (1 - k)); if (k >= 1) this.boom = undefined; }
+    this.light.intensity = this.on ? light : 0;
+    if (!this.on) return; let i = 0; const g = this.mesh.geometry.attributes.aGait.array;
+    for (const o of this.units.values()) {
+      const e = (k, v, s) => { o[k] += (v - o[k]) * Math.min(1, dt * s); }; e('fall', o.down && !o.away ? 1 : 0, 6); e('duck', o.cover && !o.down ? 1 : 0, 8); e('kick', 0, 9); e('flinch', 0, 7);
+      let run = 0, ry = o.side === 'us' ? 0 : Math.PI; if (o.away) { o.z -= dt * 5; run = 1; ry = 0; if (o.z < -60) continue; }
+      const back = (o.side === 'us' ? 1 : -1) * (o.kick * 0.07 + o.flinch * 0.22);
+      tmp.position.set(o.x, 0.12 * o.fall, o.z + back); tmp.rotation.set((o.fall * 1.5 + o.flinch * 0.22 - o.duck * 0.18), ry, 0, 'YXZ'); tmp.scale.set(o.s, o.s * (1 - o.duck * 0.3), o.s); tmp.updateMatrix();
+      this.mesh.setMatrixAt(i, tmp.matrix); this.mesh.setColorAt(i, col.set(o.c)); g[i * 2] = run * 2.2; g[i * 2 + 1] = 0; i++;
+    }
+    this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = this.mesh.geometry.attributes.aGait.needsUpdate = true;
+  }
+}

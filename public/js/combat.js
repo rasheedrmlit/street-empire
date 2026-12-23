@@ -562,10 +562,10 @@
     for (var i = 0; i < crew.length; i++) {
       var m = crew[i];
       if (m.role === 'muscle' || m.role === 'enforcer') {
-        bonus += (m.combatBonus || m.level || 1) * 2;
+        bonus += m.id === 'viper' ? 10 : 6;
       }
     }
-    return bonus;
+    return bonus * (window.Progression && window.Progression.hasPerk(game, 'crew_commander') ? 2 : 1);
   }
 
   /** Sum driver bonus from crew members with a 'driver' role. */
@@ -574,7 +574,7 @@
     var bonus = 0;
     for (var i = 0; i < crew.length; i++) {
       if (crew[i].role === 'driver') {
-        bonus += (crew[i].driveBonus || crew[i].level || 1) * 3;
+        bonus += 14;
       }
     }
     return bonus;
@@ -594,6 +594,24 @@
    * @param {object} enemy - Enemy stats { strength, speed, greed, intelligence, bribeCost }.
    * @returns {number} Percentage chance (5-95).
    */
+  /** Equipment and perks that soak damage. */
+  function mitigate(game, dmg) {
+    var P = window.Progression, d = dmg * (1 - Math.min(0.45, getGearBonuses(game).defenseBonus * 0.05));
+    if (P && P.hasPerk(game, 'armored_up')) d *= 0.75;
+    if ((game.crew || []).some(function (c) { return c.id === 'brick' && c.alive; })) d *= 0.75;
+    return Math.max(1, Math.round(d));
+  }
+
+  function hurt(game, dmg) {
+    var before = game.character.health;
+    game.character.health = Math.max(0, before - mitigate(game, dmg));
+    return before - game.character.health;
+  }
+
+  function perkBonus(game, id, n) {
+    return window.Progression && window.Progression.hasPerk(game, id) ? n : 0;
+  }
+
   function calculateFightChance(game, enemy) {
     var Core = window.Core;
     var intimMod = Core.getStatModifier(game, 'intimidation');
@@ -605,6 +623,7 @@
       + (weapon.damage * 3)
       + (weapon.intimidation * 2)
       + crewBonus
+      + perkBonus(game, 'street_fighter', 15)
       - (enemy.strength * 5);
 
     return clamp(Math.round(chance), 5, 95);
@@ -629,6 +648,7 @@
       + (stealthMod * 20)
       + (gearBonuses.runBonus * 3)
       + driverBonus
+      + (gearBonuses.stealthBonus + gearBonuses.stealthPenalty) * 1.5
       - (enemy.speed * 5);
 
     return clamp(Math.round(chance), 5, 95);
@@ -649,10 +669,13 @@
     var charismaMod = Core.getStatModifier(game, 'charisma');
     var bribeCost = enemy.bribeCost || 1000;
 
-    var chance = 30
+    // greed runs 1-10: a clean agent barely budges, a crooked cop is half sold already.
+    var chance = -15
       + (charismaMod * 15)
-      + ((amount / bribeCost) * 40)
-      - (100 - enemy.greed);
+      + ((amount / bribeCost) * 25)
+      + (enemy.greed * 5)
+      + perkBonus(game, 'smooth_talker', 15)
+      + perkBonus(game, 'kingmaker', 25);
 
     return clamp(Math.round(chance), 5, 95);
   }
@@ -676,6 +699,7 @@
       + (smartsMod * 15)
       + (charismaMod * 10)
       + (gearBonuses.bluffBonus * 3)
+      + perkBonus(game, 'smooth_talker', 15)
       - (enemy.intelligence * 5);
 
     return clamp(Math.round(chance), 5, 95);
@@ -851,7 +875,7 @@
     }
 
     // Bribe depends on the encounter type having a cost
-    if (enemy.bribeCost > 0 || type === 'shark_goons') {
+    if (enemy.bribeCost > 0) {
       var bribeCost = enemy.bribeCost || 1000;
       options.push({
         action: 'bribe',
@@ -896,7 +920,7 @@
    * @param {string} chosenAction  - "fight", "run", "bribe", "bluff", or "collect".
    * @returns {object} { success, narrative, consequences }
    */
-  function resolveEncounter(game, encounter, chosenAction) {
+  function resolveEncounter(game, encounter, chosenAction, forced) {
     var type = encounter.type;
     var enemy = encounter.enemy;
 
@@ -922,14 +946,19 @@
       };
     }
 
-    var success = roll(option.chance);
+    if (option.cost > game.resources.cash) {
+      return { success: false, blocked: true, narrative: 'You reach for the money and come up short. You need $' + option.cost.toLocaleString() + '.', consequences: {} };
+    }
+
+    // Fights and chases are played out by the engine, which passes the result in.
+    var success = forced === undefined ? roll(option.chance) : forced;
     var narrative = getNarrative(type, chosenAction, success);
     var consequences;
 
     if (success) {
-      consequences = applyWinConsequences(game, type, enemy, chosenAction, option.cost);
+      consequences = applyWinConsequences(game, type, enemy, chosenAction, option.cost, forced !== undefined);
     } else {
-      consequences = applyLossConsequences(game, type, enemy);
+      consequences = applyLossConsequences(game, type, enemy, forced !== undefined);
     }
 
     return {
@@ -978,7 +1007,7 @@
   }
 
   /** Apply consequences when the player wins an encounter. */
-  function applyWinConsequences(game, type, enemy, action, actionCost) {
+  function applyWinConsequences(game, type, enemy, action, actionCost, playedOut) {
     var consequences = {
       healthChange: 0,
       cashChange: 0,
@@ -1051,9 +1080,7 @@
 
     // Fighting always carries some health risk even on success
     if (action === 'fight') {
-      var dmgTaken = randInt(3, 12);
-      game.character.health = Math.max(1, game.character.health - dmgTaken);
-      consequences.healthChange = -dmgTaken;
+      if (!playedOut) consequences.healthChange = -hurt(game, randInt(3, 12));
       consequences.heatChange += 5;
       applyHeatChange(game, 5);
     }
@@ -1062,7 +1089,14 @@
   }
 
   /** Apply consequences when the player loses an encounter. */
-  function applyLossConsequences(game, type, enemy) {
+  function applyLossConsequences(game, type, enemy, playedOut) {
+    // Untouchable: half the time, you simply aren't there when it lands.
+    if (!playedOut && window.Progression && window.Progression.hasPerk(game, 'untouchable') && Math.random() < 0.5) {
+      return { healthChange: 0, cashChange: 0, itemsGained: [], itemsLost: [], heatChange: 0, xpGained: 10, karmaChange: 0, dodged: true };
+    }
+    // Lockboxes and safes keep part of the roll out of a robber's reach.
+    var exposed = Math.max(0, game.resources.cash - (window.Progression ? window.Progression.getProtectedCash(game) : 0));
+
     var consequences = {
       healthChange: 0,
       cashChange: 0,
@@ -1080,7 +1114,7 @@
         // Lose 30-60% of product, $1K-5K cash, 15-25 health, +20 heat
         healthLost = randInt(15, 25);
         cashLost = Math.min(game.resources.cash, randInt(1000, 5000));
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         game.resources.cash -= cashLost;
         consequences.healthChange = -healthLost;
         consequences.cashChange = -cashLost;
@@ -1095,7 +1129,7 @@
         // Lose ALL product, 50% cash, 30 health, +40 heat
         healthLost = 30;
         cashLost = Math.floor(game.resources.cash * 0.5);
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         game.resources.cash -= cashLost;
         consequences.healthChange = -healthLost;
         consequences.cashChange = -cashLost;
@@ -1109,8 +1143,8 @@
         // Lose 10-30% cash, 10-20 health
         healthLost = randInt(10, 20);
         lossPercent = randInt(10, 30) / 100;
-        cashLost = Math.floor(game.resources.cash * lossPercent);
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        cashLost = Math.floor(exposed * lossPercent);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         game.resources.cash -= cashLost;
         consequences.healthChange = -healthLost;
         consequences.cashChange = -cashLost;
@@ -1119,7 +1153,7 @@
       case 'rival_dealer':
         // Lose product + turf reputation
         healthLost = randInt(10, 25);
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         consequences.healthChange = -healthLost;
         lostDrugs = loseDrugInventory(game, randInt(30, 60) / 100);
         consequences.itemsLost = lostDrugs;
@@ -1131,7 +1165,7 @@
         // Brutal beating + take cash
         healthLost = randInt(20, 35);
         cashLost = Math.min(game.resources.cash, randInt(1000, 5000));
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         game.resources.cash -= cashLost;
         consequences.healthChange = -healthLost;
         consequences.cashChange = -cashLost;
@@ -1140,7 +1174,7 @@
       case 'robbery':
         // Failed robbery - take damage, get nothing
         healthLost = randInt(15, 30);
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         consequences.healthChange = -healthLost;
         consequences.heatChange = 15;
         applyHeatChange(game, 15);
@@ -1150,7 +1184,7 @@
         // Traitor takes product and some cash
         healthLost = randInt(10, 20);
         cashLost = Math.min(game.resources.cash, randInt(500, 3000));
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         game.resources.cash -= cashLost;
         consequences.healthChange = -healthLost;
         consequences.cashChange = -cashLost;
@@ -1162,7 +1196,7 @@
       case 'random_encounter':
         // Minor negative consequences
         healthLost = randInt(5, 15);
-        game.character.health = Math.max(1, game.character.health - healthLost);
+        healthLost = playedOut ? 0 : hurt(game, healthLost);
         consequences.healthChange = -healthLost;
         consequences.heatChange = 5;
         applyHeatChange(game, 5);
@@ -1181,7 +1215,8 @@
         var amountLost = Math.ceil(drugs[drug] * percent);
         if (amountLost > 0) {
           drugs[drug] = Math.max(0, drugs[drug] - amountLost);
-          lost.push(amountLost + 'x ' + drug);
+          lost.push(amountLost + ' ' + drug);
+          if (drugs[drug] === 0) delete drugs[drug];
         }
       }
     }
@@ -1194,141 +1229,23 @@
     if (!game.heat.cities[city]) game.heat.cities[city] = 0;
     game.heat.cities[city] = clamp(game.heat.cities[city] + amount, 0, 100);
 
-    // Federal heat increases at half rate
-    if (amount > 0) {
-      game.heat.federal = clamp((game.heat.federal || 0) + Math.floor(amount / 2), 0, 100);
-    }
+    // Police trouble reaches the feds faster than street noise does.
+    if (amount > 0) window.Core.adjustFederal(game, amount * 0.2);
   }
 
   // ---------------------------------------------------------------------------
-  // Chase Mini-Game
+  // Getaway driving
   // ---------------------------------------------------------------------------
 
-  /**
-   * Run a cop chase mini-game. 3 rounds, each with a directional choice.
-   * Each choice has random outcome modified by stealth + driver crew bonus.
-   *
-   * @param {object} game - The game state (will be mutated).
-   * @returns {object} { escaped, rounds, healthLost, itemsLost }
-   */
-  function runChase(game) {
-    var Core = window.Core;
-    var stealthMod = Core.getStatModifier(game, 'stealth');
-    var gearBonuses = getGearBonuses(game);
-    var driverBonus = getCrewDriverBonus(game);
-
-    var baseEscapeChance = 40 + (stealthMod * 10) + (gearBonuses.runBonus * 3) + driverBonus;
-    if (gearBonuses.scannerBonus) baseEscapeChance += 10;
-
-    var rounds = [];
-    var totalHealthLost = 0;
-    var itemsLost = [];
-    var heatGained = 0;
-    var escaped = false;
-
-    var chaseNarratives = {
-      left: {
-        success: [
-          'You wrench the wheel left, tires screaming through a narrow alley. The cruiser clips a dumpster and falls behind.',
-          'A hard left through a construction zone throws up a wall of dust. The pursuing officers lose visual and you gain precious seconds.',
-          'You cut left through a gas station lot, threading between pumps at insane speed. The cops hesitate and you widen the gap.',
-        ],
-        fail: [
-          'You swing left but a delivery truck blocks the alley. Slamming the brakes, you lose valuable ground as the cruiser closes in.',
-          'The left turn leads to a dead-end loading dock. You reverse frantically but the cops are already at the entrance.',
-          'You cut left but the road is torn up for construction. Your undercarriage scrapes asphalt and the car bogs down.',
-        ],
-      },
-      right: {
-        success: [
-          'A sharp right sends you barreling down a one-way street the wrong direction. Oncoming traffic scatters and the cruisers dare not follow.',
-          'You hook right through an open parking garage, spiraling up three levels and out the other side. The cops go straight and lose you.',
-          'The right turn takes you through a residential maze of identical streets. You kill your lights and coast to a stop behind a parked moving truck.',
-        ],
-        fail: [
-          'You swerve right but a red light sends cross traffic into your path. You brake hard and the cruiser nearly rear-ends you.',
-          'The right turn opens onto a broad boulevard with no cover. The helicopter spotlight finds you instantly.',
-          'You cut right but spike strips are already laid across the intersection. Your front tires blow and the car shudders to a crawl.',
-        ],
-      },
-      straight: {
-        success: [
-          'You floor it straight ahead, engine roaring. Your car has more under the hood than the standard-issue cruiser and you pull away steadily.',
-          'You blast through a yellow light that turns red. Three cruisers stack up at the intersection as cross traffic seals them off.',
-          'Straight through the tunnel at 90 miles per hour, you emerge on the other side and take the first exit. The cops fly past overhead on the bridge.',
-        ],
-        fail: [
-          'You gun it straight but the road ahead is gridlocked with evening traffic. You are boxed in with nowhere to go.',
-          'Full speed ahead until a spike strip shreds your rear tire. The car fishtails wildly and you crash into a parked van.',
-          'You try to outrun them on the straightaway but a second unit pulls out from a side street directly in your path.',
-        ],
-      },
-    };
-
-    var directions = ['left', 'right', 'straight'];
-
-    for (var round = 0; round < 3; round++) {
-      // Pick a random direction (in a real UI the player would choose)
-      var direction = directions[randInt(0, 2)];
-      var roundChance = baseEscapeChance + randInt(-10, 10) - (round * 5);
-      roundChance = clamp(roundChance, 10, 90);
-
-      var success = roll(roundChance);
-      var narrativeSet = chaseNarratives[direction];
-      var narrative = pick(success ? narrativeSet.success : narrativeSet.fail);
-
-      rounds.push({
-        round: round + 1,
-        direction: direction,
-        success: success,
-        narrative: narrative,
-      });
-
-      if (success) {
-        escaped = true;
-        break;
-      } else {
-        var dmg = randInt(3, 8);
-        totalHealthLost += dmg;
-        game.character.health = Math.max(1, game.character.health - dmg);
-        heatGained += 5;
-      }
-    }
-
-    // If all 3 rounds failed, one final check
-    if (!escaped) {
-      var finalChance = baseEscapeChance - 20;
-      escaped = roll(clamp(finalChance, 5, 50));
-
-      if (!escaped) {
-        var lostDrugs = loseDrugInventory(game, randInt(20, 50) / 100);
-        itemsLost = lostDrugs;
-        var cashLost = Math.min(game.resources.cash, randInt(500, 3000));
-        game.resources.cash -= cashLost;
-        heatGained += 15;
-        rounds.push({
-          round: 4,
-          direction: 'caught',
-          success: false,
-          narrative: 'The cruisers box you in from all sides. Officers swarm the car, weapons drawn. There is nowhere left to run.',
-        });
-      } else {
-        rounds.push({
-          round: 4,
-          direction: 'final_escape',
-          success: true,
-          narrative: 'By some miracle, you find a gap in the blockade and squeeze through. Battered and breathless, you disappear into the city\'s sprawl.',
-        });
-      }
-    }
-
-    applyHeatChange(game, heatGained);
-
+  /** Tuning for the playable getaway: a better run chance means an easier drive. */
+  function getChaseSetup(game, enemy) {
+    var ease = calculateRunChance(game, enemy) / 100;
+    var gear = getGearBonuses(game);
     return {
-      escaped: escaped,
-      rounds: rounds,
-      healthLost: totalHealthLost,
-      itemsLost: itemsLost,
+      duration: Math.round(26 - ease * 9),
+      hitsAllowed: 2 + (gear.defenseBonus >= 4 ? 1 : 0) + (getCrewDriverBonus(game) ? 1 : 0),
+      speed: 34 + (1 - ease) * 12,
+      traffic: 0.55 + (1 - ease) * 0.5,
     };
   }
 
@@ -1472,8 +1389,10 @@
     generateEncounter: generateEncounter,
     resolveEncounter: resolveEncounter,
 
-    // Chase mini-game
-    runChase: runChase,
+    getChaseSetup: getChaseSetup,
+    mitigate: mitigate,
+    hurt: hurt,
+    applyHeatChange: applyHeatChange,
 
     // Shop
     buyWeapon: buyWeapon,

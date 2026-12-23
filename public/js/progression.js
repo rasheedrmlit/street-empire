@@ -39,8 +39,8 @@
           tier: 3,
           name: 'The Cook',
           cost: 3,
-          description: 'Combine two drugs into a premium product. Chemistry is an art form.',
-          effect: 'Unlock product synthesis — combine 2 drugs for premium product'
+          description: 'Fuse Molly and Ketamine into Designer, a club product nobody else has.',
+          effect: 'Unlocks the Designer recipe, +20 lab capacity'
         },
         {
           id: 'breaking_bad',
@@ -55,7 +55,7 @@
           tier: 5,
           name: 'Heisenberg',
           cost: 5,
-          description: 'Create "Blue Sky" — your signature product worth 3x market value. Say my name.',
+          description: 'Refine Meth into Blue Sky, your signature product, worth about 3x as much.',
           effect: 'Create Blue Sky signature product worth 3x market value'
         }
       ]
@@ -129,7 +129,7 @@
           tier: 2,
           name: 'Connected',
           cost: 2,
-          description: 'You know people who know people. Unlock VIP clients in every city.',
+          description: 'You know people who know people. More buyer orders, more often.',
           effect: 'Unlock exclusive VIP clients in every city'
         },
         {
@@ -137,7 +137,7 @@
           tier: 3,
           name: 'Inside Man',
           cost: 3,
-          description: 'Got a badge on the payroll. Police raid warnings arrive 1 day early via phone.',
+          description: 'Got a badge on the payroll. Police stops happen half as often.',
           effect: 'Get police raid warnings 1 day early via phone'
         },
         {
@@ -145,7 +145,7 @@
           tier: 4,
           name: 'Money Launderer',
           cost: 4,
-          description: 'Your businesses are washing machines for cash. 2x laundering capacity per day.',
+          description: 'Your fronts work double shifts. 2x quiet deposit capacity.',
           effect: 'Businesses launder 2x money per day'
         },
         {
@@ -153,7 +153,7 @@
           tier: 5,
           name: 'Kingmaker',
           cost: 5,
-          description: 'Everyone has a price. Bribe your way out of ANY encounter, even DEA.',
+          description: 'Everyone has a price. +25% bribe success, even with the DEA.',
           effect: 'Can bribe out of any encounter including DEA'
         }
       ]
@@ -296,10 +296,10 @@
     {
       id: 'globe_trotter',
       name: 'Globe Trotter',
-      description: 'Visit all 10 cities. Coast to coast, you been everywhere.',
+      description: 'Visit every city. Coast to coast, you been everywhere.',
       emoji: '\uD83C\uDF0E',
       condition: function (game) {
-        return (game.stats && game.stats.citiesVisited && game.stats.citiesVisited.length >= 10);
+        return (game.stats && game.stats.citiesVisited && game.stats.citiesVisited.length >= window.World.CITIES.length);
       }
     },
     {
@@ -337,9 +337,7 @@
       description: 'Own territory in Miami. Say hello to my little friend.',
       emoji: '\uD83C\uDF34',
       condition: function (game) {
-        return (game.territories && game.territories.some(function (t) {
-          return t.city && t.city.toLowerCase() === 'miami';
-        }));
+        return (game.territory && (game.territory.Miami || []).length > 0);
       }
     },
     {
@@ -451,9 +449,7 @@
       emoji: '\uD83C\uDFE0',
       condition: function (game) {
         if (!game.safeHouses) return false;
-        var cities = {};
-        game.safeHouses.forEach(function (sh) { cities[sh.city] = true; });
-        return Object.keys(cities).length >= 5;
+        return Object.keys(game.safeHouses).length >= 5;
       }
     },
     {
@@ -584,33 +580,6 @@
       requires: 'van'
     },
     {
-      id: 'body_armor',
-      name: 'Body Armor',
-      description: 'Kevlar vest under the hoodie. Reduce damage by 15%.',
-      cost: 3000,
-      category: 'defense',
-      effect: { damageReduction: 0.15 },
-      requires: null
-    },
-    {
-      id: 'burner_phone',
-      name: 'Burner Phone',
-      description: 'Disposable phone for tips and warnings about upcoming events.',
-      cost: 500,
-      category: 'intel',
-      effect: { eventTips: true },
-      requires: null
-    },
-    {
-      id: 'fake_id',
-      name: 'Fake ID',
-      description: 'Quality fake identification. -10% police encounter chance.',
-      cost: 2000,
-      category: 'stealth',
-      effect: { policeEncounterReduction: 0.10 },
-      requires: null
-    },
-    {
       id: 'lock_box',
       name: 'Lock Box',
       description: 'Small lockbox to keep cash safe. Store $10K safe from mugging.',
@@ -636,15 +605,6 @@
       category: 'storage',
       effect: { protectedCash: 200000 },
       requires: 'safe'
-    },
-    {
-      id: 'scanner',
-      name: 'Scanner',
-      description: 'Police scanner radio. See police presence levels in all cities.',
-      cost: 3000,
-      category: 'intel',
-      effect: { policeVisibility: true },
-      requires: null
     },
     {
       id: 'gps_jammer',
@@ -678,20 +638,8 @@
   //  INTERNAL HELPERS
   // ============================================================
 
-  function _getGame() {
-    return (window.Core && window.Core.getGame) ? window.Core.getGame() : null;
-  }
-
   function _getNetWorth(game) {
-    var cash = game.cash || 0;
-    var inventoryValue = 0;
-    if (game.inventory && Array.isArray(game.inventory)) {
-      game.inventory.forEach(function (item) {
-        inventoryValue += (item.quantity || 0) * (item.marketPrice || item.price || 0);
-      });
-    }
-    var debt = game.debt || 0;
-    return cash + inventoryValue - debt;
+    return window.Core.calculateNetWorth(game);
   }
 
   function _ensureProgressionState(game) {
@@ -1095,6 +1043,12 @@
   /**
    * Calculate total inventory limit: base capacity + all owned capacity upgrades.
    */
+  function getProtectedCash(game) {
+    return UPGRADES.reduce(function (best, u) {
+      return u.effect.protectedCash && hasUpgrade(game, u.id) ? Math.max(best, u.effect.protectedCash) : best;
+    }, 0);
+  }
+
   function getInventoryLimit(game) {
     var baseCapacity = (game && game.baseInventoryLimit) ? game.baseInventoryLimit : 100;
     var bonus = 0;
@@ -1107,6 +1061,7 @@
       });
     }
 
+    if (game && game.crew && game.crew.some(function (c) { return c.id === 'abuela' && c.alive; })) bonus += 20;
     return baseCapacity + bonus;
   }
 
@@ -1230,30 +1185,7 @@
       // localStorage unavailable
     }
 
-    // Build new game state — Core should handle the actual game init,
-    // but we provide the prestige overrides.
-    var newGameOverrides = {
-      isNewGamePlus: true,
-      prestigeLevel: prestige.newPrestige,
-      prestigeTitle: prestige.title,
-      cash: prestige.rewards.cashCarryOver,
-      debt: prestige.penalties.startingDebt,
-      progression: {
-        perks: [],
-        upgrades: [],
-        achievements: prestige.rewards.achievements.slice(),
-        skillPoints: prestige.rewards.bonusSkillPoints
-      },
-      multipliers: getPrestigeMultiplier(prestige.newPrestige)
-    };
-
-    // If Core has a newGame function, call it with overrides
-    if (window.Core && typeof window.Core.newGame === 'function') {
-      return window.Core.newGame(newGameOverrides);
-    }
-
-    // Otherwise return the overrides for the caller to apply
-    return newGameOverrides;
+    return prestige;
   }
 
   /**
@@ -1317,6 +1249,7 @@
     getUpgradeShop: getUpgradeShop,
     buyUpgrade: buyUpgrade,
     hasUpgrade: hasUpgrade,
+    getProtectedCash: getProtectedCash,
     getInventoryLimit: getInventoryLimit,
 
     // Prestige / New Game+

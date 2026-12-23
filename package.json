@@ -5,9 +5,14 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "test": "node --test test/engine.test.cjs"
   },
   "dependencies": {
-    "express": "^4.18.2"
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "compression": "^1.8.2",
+    "express": "^4.18.2",
+    "three": "^0.180.0"
   }
 }
