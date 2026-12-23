@@ -21,8 +21,8 @@
 
   const STAT_NAMES = ['charisma', 'stealth', 'intimidation', 'streetSmarts', 'stamina'];
 
-  /** XP required to reach a given level: level * 500 */
-  const xpForLevel = (level) => level * 500;
+  /** XP needed to go from level-1 to level. */
+  const xpForLevel = (level) => level * 150;
 
   // Base stat template (all stats start at 5 unless backstory overrides)
   const BASE_STATS = {
@@ -48,7 +48,7 @@
       debtInterestRate: 0.05,
       bonuses: {
         // Extra starting drugs
-        drugs: { weed: 10, shrooms: 5 },
+        drugs: { Weed: 10, Shrooms: 5 },
         weapons: [],
         contacts: [],
       },
@@ -79,7 +79,7 @@
       debtInterestRate: 0.05,
       bonuses: {
         drugs: {},
-        weapons: [{ id: 'combat_knife', name: 'Combat Knife', damage: 8, condition: 100 }],
+        weapons: [{ id: 'knife', name: 'Combat Knife', equipped: true, value: 200 }],
         contacts: [],
       },
     },
@@ -142,8 +142,9 @@
       // -- World --------------------------------------------------------------
       world: {
         currentCity: bg.startingCity,
-        currentLocation: 'downtown', // default starting location within city
+        currentLocation: null, // null = out on the street
         day: 1,
+        moves: 0,
         period: 0,   // index into PERIODS: 0=Morning, 1=Afternoon, 2=Night
         phase: 1,    // Phase 1: Days 1-30 (loan shark deadline), Phase 2: 31+
       },
@@ -160,6 +161,8 @@
         weapons: [...bg.bonuses.weapons],
         gear: [],
         items: [],
+        quality: {},
+        cost: {},
       },
       inventoryLimit: 100,
 
@@ -189,12 +192,12 @@
         messages: [
           {
             id: 'welcome',
-            from: 'System',
-            subject: 'Welcome to the streets',
-            body: `Good luck out there, ${name || 'Unknown'}. The clock is ticking.`,
+            sender: 'Unknown number',
+            type: 'story',
+            text: `New phone, same streets. Buy where it's cheap, sell where it's not, and keep moving, ${name || 'Unknown'}.`,
             read: false,
             day: 1,
-            period: 'Morning',
+            period: 0,
           },
         ],
         contacts: [...bg.bonuses.contacts],
@@ -231,10 +234,8 @@
       lastSaved: null,
     };
 
-    // Auto-save the fresh game
-    saveGame(game);
-
-    return game;
+    game.character.health = game.character.maxHealth;
+    return hydrate(game);
   }
 
   // ---------------------------------------------------------------------------
@@ -262,7 +263,7 @@
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
-      return JSON.parse(raw);
+      return hydrate(JSON.parse(raw));
     } catch (err) {
       console.error('Failed to load game:', err);
       return null;
@@ -412,17 +413,47 @@
     const oldHeat = game.heat.cities[cityName];
     game.heat.cities[cityName] = Math.max(0, Math.min(100, oldHeat + amount));
 
-    // Federal heat slowly accumulates from the average of all city heats
-    const cities = Object.values(game.heat.cities);
-    const avgHeat = cities.reduce((sum, h) => sum + h, 0) / cities.length;
-    // Federal heat drifts toward the average city heat, moving ~10% per update
-    const federalDelta = (avgHeat - game.heat.federal) * 0.1;
-    // Also bump federal slightly any time city heat rises
-    const directBump = amount > 0 ? amount * 0.05 : 0;
-    game.heat.federal = Math.max(
-      0,
-      Math.min(100, game.heat.federal + federalDelta + directBump)
-    );
+    // Local noise reaches the feds slowly, more so once a city is already hot.
+    if (amount > 0) adjustFederal(game, amount * (oldHeat > 50 ? 0.2 : 0.08));
+  }
+
+  /** Change federal heat, honouring gear that keeps you off their radar. */
+  function adjustFederal(game, amount) {
+    if (amount > 0 && window.Progression && window.Progression.hasUpgrade(game, 'gps_jammer')) amount *= 0.85;
+    game.heat.federal = Math.max(0, Math.min(100, (game.heat.federal || 0) + amount));
+  }
+
+  /**
+   * Attach flat aliases (game.cash, game.day...) that several modules use, and
+   * bring saves from older versions up to the current shape. Aliases are
+   * non-enumerable so they never leak into the save file.
+   */
+  function hydrate(game) {
+    const alias = (key, get, set) =>
+      Object.defineProperty(game, key, { get, set, enumerable: false, configurable: true });
+    const names = ['morning', 'afternoon', 'night'];
+    ['currentCity', 'day'].forEach((k) => alias(k, () => game.world[k], (v) => { game.world[k] = v; }));
+    ['cash', 'bank', 'debt'].forEach((k) => alias(k, () => game.resources[k], (v) => { game.resources[k] = v; }));
+    alias('period', () => names[game.world.period], (v) => { game.world.period = Math.max(0, names.indexOf(v)); });
+    alias('health', () => game.character.health, (v) => { game.character.health = Math.max(0, v); });
+    alias('karma', () => game.character.karma, (v) => { game.character.karma = v; });
+    alias('reputation', () => game.character.reputation || 0, (v) => { game.character.reputation = Math.max(0, Math.round(v)); });
+    alias('federalHeat', () => game.heat.federal, (v) => { game.heat.federal = v; });
+
+    const RENAMED = { weed: 'Weed', shrooms: 'Shrooms', ecstasy: 'Molly', molly: 'Molly', cocaine: 'Cocaine', heroin: 'Heroin', meth: 'Meth', lsd: 'LSD', oxy: 'Xanax', crack: 'Crack' };
+    const inv = game.inventory, drugs = {};
+    for (const [k, v] of Object.entries(inv.drugs || {})) if (v > 0) drugs[RENAMED[k] || k] = (drugs[RENAMED[k] || k] || 0) + v;
+    inv.drugs = drugs;
+    inv.quality ||= {}; inv.cost ||= {}; inv.items ||= [];
+    inv.weapons.forEach((w) => { if (w.id === 'combat_knife') w.id = 'knife'; });
+    if (game.world.moves === undefined) game.world.moves = 2;
+    game.phone.messages.forEach((m) => { m.sender ||= m.from || 'Unknown'; m.text ||= m.body || ''; m.id ||= 'm' + Math.random(); });
+    if (game.world.currentLocation && window.World && !window.World.getLocationById(game.world.currentLocation)) game.world.currentLocation = null;
+    // Older versions banked into a field nothing else read.
+    if (game.bankBalance) { game.resources.bank += game.bankBalance; delete game.bankBalance; }
+    delete game._compat;
+    game.version = 2;
+    return game;
   }
 
   // ---------------------------------------------------------------------------
@@ -452,19 +483,17 @@
         );
       }
 
-      // Phase transition: Day 31+ enters Phase 2 (open world)
-      if (game.world.day > 30 && game.world.phase === 1) {
-        game.world.phase = 2;
-      }
-
-      // Small natural heat decay overnight for every city (-1 per night)
+      // Heat cools overnight, faster in cities you have left behind.
+      // (Phase 2 begins when the engine settles the debt deadline.)
       for (const city of Object.keys(game.heat.cities)) {
-        game.heat.cities[city] = Math.max(0, game.heat.cities[city] - 1);
+        const cool = city === game.world.currentCity ? 3 : 7;
+        game.heat.cities[city] = Math.max(0, game.heat.cities[city] - cool);
       }
+      game.heat.federal = Math.max(0, game.heat.federal - 1);
 
       // Natural health recovery overnight based on stamina
       const staminaMod = getStatModifier(game, 'stamina');
-      const healAmount = Math.floor(5 * staminaMod);
+      const healAmount = Math.floor(8 * staminaMod);
       game.character.health = Math.min(
         game.character.health + healAmount,
         game.character.maxHealth
@@ -503,33 +532,17 @@
 
   /**
    * Calculate the player's total net worth.
-   * net worth = cash + bank + drug inventory value + property value - debt
-   *
-   * Drug values are estimated at a flat "street value" average since market
-   * prices fluctuate. Other modules can provide a more accurate valuation.
+   * net worth = cash + bank + stashed cash + product at local prices + property - debt
    *
    * @param {object} game - The game state.
    * @returns {number}
    */
   function calculateNetWorth(game) {
-    // Rough street values per unit for estimation
-    const DRUG_BASE_VALUES = {
-      weed: 15,
-      shrooms: 30,
-      ecstasy: 50,
-      cocaine: 120,
-      heroin: 150,
-      meth: 100,
-      lsd: 40,
-      oxy: 80,
-      crack: 90,
-      molly: 55,
-    };
-
     let drugValue = 0;
+    const table = (window.Economy && window.Economy.DRUGS) || {};
     for (const [drug, qty] of Object.entries(game.inventory.drugs)) {
-      const unitPrice = DRUG_BASE_VALUES[drug] || 50; // fallback for unknown drugs
-      drugValue += unitPrice * qty;
+      const unit = (game.prices && game.prices[drug]) || (table[drug] && table[drug].base) || 0;
+      drugValue += unit * qty * (0.25 + 0.75 * ((game.inventory.quality[drug] ?? 100) / 100));
     }
 
     // Property value: sum of purchase prices if stored, or flat estimate
@@ -539,7 +552,15 @@
     const weaponValue = game.inventory.weapons.reduce((sum, w) => sum + (w.value || 0), 0);
     const gearValue = game.inventory.gear.reduce((sum, g) => sum + (g.value || 0), 0);
 
-    return (
+    const stashed = Object.values(game.safeHouses || {}).reduce((sum, h) => sum + (h.cash || 0), 0);
+
+    // Product in the city stashes, at what dealers would get for it
+    const held = Object.values((game.cartel && game.cartel.stash) || {}).reduce((sum, st) => sum
+      + Object.entries(st).reduce((a, [d, s]) => a + s.qty * ((table[d] && table[d].base) || 0) * 0.7, 0), 0);
+
+    return Math.round(
+      stashed +
+      held +
       game.resources.cash +
       game.resources.bank +
       drugValue +
@@ -570,10 +591,8 @@
   function getInventoryCount(game) {
     const drugUnits = Object.values(game.inventory.drugs).reduce((s, q) => s + q, 0);
     return (
-      drugUnits +
-      game.inventory.weapons.length +
-      game.inventory.gear.length +
-      game.inventory.items.length
+      // Weapons and gear are worn or parked; only product takes up stash space.
+      drugUnits
     );
   }
 
@@ -612,7 +631,9 @@
 
     // World systems
     adjustHeat,
+    adjustFederal,
     advancePeriod,
+    hydrate,
 
     // Utilities
     canAct,

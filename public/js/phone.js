@@ -340,22 +340,22 @@
       const day = game.world.day;
       const debt = game.resources.debt;
 
-      if (day === 1 && game.world.period === 'morning') {
+      if (day === 1 && game.world.period === 0) {
         messages.push(sendMessage(game, 'shark_intro', { debt: debt.toLocaleString() }));
       }
-      else if (day === 5 && game.world.period === 'morning') {
+      else if (day === 5 && game.world.period === 0) {
         messages.push(sendMessage(game, 'shark_reminder_mild', { debt: debt.toLocaleString() }));
       }
-      else if (day === 10 && game.world.period === 'morning') {
+      else if (day === 10 && game.world.period === 0) {
         messages.push(sendMessage(game, 'shark_reminder_mild', { debt: debt.toLocaleString() }));
       }
-      else if (day === 15 && game.world.period === 'morning') {
+      else if (day === 15 && game.world.period === 0) {
         messages.push(sendMessage(game, 'shark_reminder_angry', { debt: debt.toLocaleString() }));
       }
-      else if (day === 20 && game.world.period === 'morning') {
+      else if (day === 20 && game.world.period === 0) {
         messages.push(sendMessage(game, 'shark_reminder_angry', { debt: debt.toLocaleString() }));
       }
-      else if (day === 25 && game.world.period === 'morning') {
+      else if (day === 25 && game.world.period === 0) {
         messages.push(sendMessage(game, 'shark_reminder_angry', { debt: debt.toLocaleString() }));
       }
       else if (debt > 30000 && Math.random() < 0.15) {
@@ -390,22 +390,6 @@
         messages.push(sendMessage(game, 'crew_warning', {
           name: lookout.nickname || lookout.name
         }));
-      }
-    }
-
-    // Random tips (based on having burner phone upgrade or networker perks)
-    const hasBurnerPhone = game.inventory.gear &&
-      game.inventory.gear.some(g => g.id === 'burner_phone');
-    if (hasBurnerPhone && Math.random() < 0.2) {
-      const drugs = ['Weed', 'Cocaine', 'Molly', 'Xanax', 'Lean', 'Meth', 'Fentanyl', 'Heroin'];
-      const cities = ['Miami', 'New York', 'Los Angeles', 'Chicago', 'Houston', 'Detroit', 'Atlanta', 'Philadelphia', 'Las Vegas', 'Seattle'];
-      const drug = drugs[Math.floor(Math.random() * drugs.length)];
-      const city = cities[Math.floor(Math.random() * cities.length)];
-
-      if (Math.random() < 0.5) {
-        messages.push(sendMessage(game, 'tip_price', { drug, city }));
-      } else {
-        messages.push(sendMessage(game, 'tip_opportunity', { drug, city }));
       }
     }
 

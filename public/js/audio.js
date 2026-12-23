@@ -15,6 +15,7 @@
   let reverbGain = null;
   let compressor = null;
   let isPlaying = false;
+  let musicOn = true;
   let currentTrack = 'main';
   let schedulerTimer = null;
   let nextNoteTime = 0;
@@ -530,8 +531,8 @@
   const LOOKAHEAD = 25; // ms
 
   function startBeat(trackName) {
-    if (!audioCtx) init();
     if (!PATTERNS[trackName]) trackName = 'main';
+    if (!musicOn || !audioCtx) { currentTrack = trackName; return; }
     if (isPlaying && currentTrack === trackName) return;
 
     stopBeat();
@@ -870,8 +871,13 @@
   function setSfxVolume(val) { if (sfxGain) sfxGain.gain.value = Math.max(0, Math.min(1, val)); }
 
   function toggleMusic() {
-    if (isPlaying) { stopBeat(); return false; }
-    else { startBeat(currentTrack); return true; }
+    setMusicOn(!musicOn);
+    return musicOn;
+  }
+
+  function setMusicOn(on) {
+    musicOn = on;
+    if (!on) stopBeat(); else startBeat(currentTrack);
   }
 
   function isInitialized() { return !!audioCtx; }
@@ -890,7 +896,7 @@
 
   // ── EXPORT ──
   window.Audio = {
-    init, isInitialized, startBeat, stopBeat, setTrack, setMusicForContext, toggleMusic,
+    init, isInitialized, startBeat, stopBeat, setTrack, setMusicForContext, toggleMusic, setMusicOn,
     setMasterVolume, setMusicVolume, setSfxVolume,
     sfxCashRegister, sfxBuy, sfxSell, sfxAlert, sfxSiren, sfxGunshot,
     sfxLevelUp, sfxPhoneVibrate, sfxClick, sfxError, sfxAchievement, sfxTravel,

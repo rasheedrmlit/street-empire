@@ -77,7 +77,7 @@
       recruitCost: 2000,
       loyalty: 50,
       alive: true,
-      specialAbility: 'Burnout - Guaranteed escape from any vehicle chase once per day.',
+      specialAbility: 'Burnout - Better getaways, and one extra hit before the car gives out.',
     },
     abuela: {
       id: 'abuela',
@@ -107,7 +107,7 @@
       recruitCost: 1800,
       loyalty: 55,
       alive: true,
-      specialAbility: 'Shortcut King - Travel between cities costs 30% less cash.',
+      specialAbility: 'Shortcut King - Road trouble is half as likely when you travel.',
     },
 
     // --- MUSCLE ---
@@ -263,7 +263,7 @@
       recruitCost: 3500,
       loyalty: 40,
       alive: true,
-      specialAbility: 'High Rollers - Access to VIP client list. Sells cocaine and ecstasy at 25% premium.',
+      specialAbility: 'High Rollers - Access to VIP client list. Sells Cocaine and Molly at a 25% premium.',
     },
   };
 
@@ -467,7 +467,7 @@
       nickname: 'Wall Street Mike',
       type: 'customer',
       city: 'New York',
-      preferredDrugs: ['cocaine', 'ecstasy'],
+      preferredDrugs: ['Cocaine', 'Molly', 'Adderall'],
       budget: 'high',
       riskLevel: 'low',
       description: 'Finance bro who buys in bulk for his weekend parties. Reliable but will snitch if arrested.',
@@ -478,7 +478,7 @@
       nickname: 'Nurse Betty',
       type: 'customer',
       city: 'Houston',
-      preferredDrugs: ['oxy', 'weed'],
+      preferredDrugs: ['Xanax', 'Weed'],
       budget: 'medium',
       riskLevel: 'medium',
       description: 'Night shift nurse self-medicating after a divorce. Buys consistently but getting in deeper.',
@@ -489,7 +489,7 @@
       nickname: 'Professor X',
       type: 'customer',
       city: 'Seattle',
-      preferredDrugs: ['lsd', 'shrooms', 'weed'],
+      preferredDrugs: ['LSD', 'Shrooms', 'Weed'],
       budget: 'medium',
       riskLevel: 'low',
       description: 'University professor who microdoses for research. Discreet, pays on time, zero drama.',
@@ -500,7 +500,7 @@
       nickname: 'Queenie',
       type: 'customer',
       city: 'Atlanta',
-      preferredDrugs: ['cocaine', 'molly'],
+      preferredDrugs: ['Cocaine', 'Molly'],
       budget: 'high',
       riskLevel: 'medium',
       description: 'Instagram influencer who throws the wildest parties in Buckhead. Big orders but loves to talk.',
@@ -511,7 +511,7 @@
       nickname: 'Trucker Tom',
       type: 'customer',
       city: 'Chicago',
-      preferredDrugs: ['meth', 'oxy'],
+      preferredDrugs: ['Meth', 'Adderall'],
       budget: 'low',
       riskLevel: 'high',
       description: 'Long-haul trucker burning the candle at both ends. Desperate and unpredictable. Might get you caught.',
@@ -1251,22 +1251,22 @@
     driver: {
       freeTravel: true,
       chaseEscapeBonus: 0.40,
-      description: 'Travel costs no time period, better chase escapes.',
+      description: 'First trip of the day costs no time. Better getaways.',
     },
     muscle: {
       combatBonus: 3,
       canDefendTerritory: true,
-      description: '+3 combat power in encounters, can defend territory autonomously.',
+      description: 'Hits harder in fights and helps hold turf.',
     },
     cook: {
       cuttingMultiplier: 3,
       canCreateProduct: true,
-      description: '3x cutting ratio instead of 2x, can create new product.',
+      description: 'Stretches product 3x instead of 2x, +30 lab capacity.',
     },
     dealer: {
       passiveIncomeBonus: true,
       customerBaseSpeed: 1.5,
-      description: 'Generates passive income from territory, builds customer base 50% faster.',
+      description: 'Turf earns 25% more. Builds a customer base 50% faster.',
     },
   };
 

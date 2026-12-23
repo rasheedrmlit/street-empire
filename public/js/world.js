@@ -829,6 +829,170 @@
           requiresReputation: null
         }
       ]
+    },
+    {
+      name: "Denver",
+      description: "A mile up and wide open. Legal weed gutted one business and built three more in its shadow. I-70 runs everything else.",
+      baseHeat: 0.45,
+      economy: "mountain-gateway",
+      vibe: "high-altitude",
+      safeHousePrice: 24000,
+      locations: [
+        {
+          id: "denver-block-montbello",
+          name: "Montbello Block",
+          type: "block",
+          description: "Out past the rail yards where the grid runs out. Quiet until it isn't.",
+          availablePeriods: ["morning", "afternoon", "night"],
+          riskLevel: 3,
+          priceModifier: 1.0,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        },
+        {
+          id: "denver-trap-globeville",
+          name: "Globeville Trap",
+          type: "trap",
+          description: "A split-level under the I-25 and I-70 interchange. Trucks cover the noise.",
+          availablePeriods: ["morning", "afternoon", "night"],
+          riskLevel: 3,
+          priceModifier: 1.0,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        },
+        {
+          id: "denver-club-rino",
+          name: "RiNo Warehouse Club",
+          type: "club",
+          description: "Converted foundry, two dance floors, tech money and ski money at the same bar.",
+          availablePeriods: ["night"],
+          riskLevel: 2,
+          priceModifier: 1.5,
+          events: [],
+          discovered: true,
+          requiresReputation: "known"
+        },
+        {
+          id: "denver-docks-commerce",
+          name: "Commerce City Freight Yard",
+          type: "docks",
+          description: "Refineries, rail spurs and drivers who don't read their manifests.",
+          availablePeriods: ["morning"],
+          riskLevel: 3,
+          priceModifier: 0.7,
+          events: [],
+          discovered: false,
+          requiresReputation: "respected"
+        },
+        {
+          id: "denver-safehouse-wheatridge",
+          name: "Wheat Ridge Safe House",
+          type: "safehouse",
+          description: "Brick ranch with a detached garage and neighbors who mind their business.",
+          availablePeriods: ["morning", "afternoon", "night"],
+          riskLevel: 1,
+          priceModifier: 1.0,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        },
+        {
+          id: "denver-strip-colfax",
+          name: "Colfax Avenue Strip",
+          type: "strip",
+          description: "The longest street in America. Every mile of it sells something.",
+          availablePeriods: ["afternoon", "night"],
+          riskLevel: 3,
+          priceModifier: 1.2,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        }
+      ]
+    },
+    {
+      name: "Phoenix",
+      description: "A hundred and ten in the shade and the border three hours south. Product stages here before it goes anywhere else.",
+      baseHeat: 0.6,
+      economy: "border-corridor",
+      vibe: "desert-heat",
+      safeHousePrice: 16000,
+      locations: [
+        {
+          id: "phoenix-block-maryvale",
+          name: "Maryvale Block",
+          type: "block",
+          description: "Stucco, chain link and heat shimmer. Everybody is watching from somewhere cooler.",
+          availablePeriods: ["morning", "afternoon", "night"],
+          riskLevel: 4,
+          priceModifier: 0.95,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        },
+        {
+          id: "phoenix-trap-sunnyslope",
+          name: "Sunnyslope Trap",
+          type: "trap",
+          description: "Cinder-block bungalow against the mountain. One road in, which cuts both ways.",
+          availablePeriods: ["morning", "afternoon", "night"],
+          riskLevel: 3,
+          priceModifier: 1.0,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        },
+        {
+          id: "phoenix-club-oldtown",
+          name: "Old Town Scottsdale Club",
+          type: "club",
+          description: "Bottle service, spring training money and golfers a long way from home.",
+          availablePeriods: ["night"],
+          riskLevel: 2,
+          priceModifier: 1.6,
+          events: [],
+          discovered: true,
+          requiresReputation: "known"
+        },
+        {
+          id: "phoenix-docks-buckeye",
+          name: "Buckeye Truck Stop",
+          type: "docks",
+          description: "Forty acres of idling diesel on I-10. Loads change hands between showers.",
+          availablePeriods: ["morning"],
+          riskLevel: 3,
+          priceModifier: 0.62,
+          events: [],
+          discovered: false,
+          requiresReputation: "respected"
+        },
+        {
+          id: "phoenix-safehouse-ahwatukee",
+          name: "Ahwatukee Safe House",
+          type: "safehouse",
+          description: "Gated cul-de-sac behind South Mountain. The HOA is the biggest threat.",
+          availablePeriods: ["morning", "afternoon", "night"],
+          riskLevel: 1,
+          priceModifier: 1.0,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        },
+        {
+          id: "phoenix-strip-roosevelt",
+          name: "Roosevelt Row Strip",
+          type: "strip",
+          description: "Murals, food trucks and First Friday crowds. Easy to disappear in.",
+          availablePeriods: ["afternoon", "night"],
+          riskLevel: 2,
+          priceModifier: 1.2,
+          events: [],
+          discovered: true,
+          requiresReputation: null
+        }
+      ]
     }
   ];
 
@@ -840,19 +1004,22 @@
     laundromat: {
       name: "Laundromat",
       cost: 20000,
-      laundersPerDay: 2000,
+      launderPerDay: 10000,
+      income: 350,
       description: "Spin cycle, cash cycle. Quarters in, clean money out."
     },
     carwash: {
       name: "Car Wash",
       cost: 50000,
-      laundersPerDay: 5000,
+      launderPerDay: 25000,
+      income: 900,
       description: "Dirty cars and dirty money both come out clean."
     },
     restaurant: {
       name: "Restaurant",
       cost: 100000,
-      laundersPerDay: 15000,
+      launderPerDay: 75000,
+      income: 2000,
       description: "The food is mediocre but the books are immaculate."
     }
   };
@@ -863,10 +1030,10 @@
 
   const REPUTATION_TIERS = [
     { name: "nobody",    minRep: 0 },
-    { name: "known",     minRep: 500 },
-    { name: "respected", minRep: 2000 },
-    { name: "feared",    minRep: 5000 },
-    { name: "legendary", minRep: 15000 }
+    { name: "known",     minRep: 100 },
+    { name: "respected", minRep: 500 },
+    { name: "feared",    minRep: 1500 },
+    { name: "legendary", minRep: 5000 }
   ];
 
   // ==========================================================
@@ -917,35 +1084,6 @@
     return null;
   }
 
-  function getAvailableLocations(game) {
-    var currentCity = getCityByName(game.currentCity || game.city.name);
-    if (!currentCity) return [];
-
-    var period = game.period || "afternoon";
-    var playerTier = getReputationTier(game.reputation || 0);
-
-    return currentCity.locations.filter(function (loc) {
-      // Must be discovered
-      if (!loc.discovered) return false;
-
-      // Must be available during current time period
-      if (loc.availablePeriods.indexOf(period) === -1) return false;
-
-      // Must meet reputation requirement
-      if (loc.requiresReputation) {
-        var requiredIndex = REPUTATION_TIERS.findIndex(function (t) {
-          return t.name === loc.requiresReputation;
-        });
-        var playerIndex = REPUTATION_TIERS.findIndex(function (t) {
-          return t.name === playerTier;
-        });
-        if (playerIndex < requiredIndex) return false;
-      }
-
-      return true;
-    });
-  }
-
   // ==========================================================
   // TRAVEL SYSTEM
   // ==========================================================
@@ -961,154 +1099,52 @@
       return { success: false, msg: "You're already in " + targetCity.name + "." };
     }
 
-    // Travel costs 1 time period
     game.currentCity = targetCity.name;
-    game.city = window.GameEngine
-      ? window.GameEngine.CITIES.find(function (c) { return c.name === targetCity.name; }) || game.city
-      : game.city;
+    game.world.currentLocation = null;
+    game.locationPriceModifier = 1;
+    if (game.heat.cities[targetCity.name] === undefined) game.heat.cities[targetCity.name] = 0;
+    var visited = game.stats.citiesVisited;
+    var firstVisit = visited.indexOf(targetCity.name) === -1;
+    if (firstVisit) visited.push(targetCity.name);
 
-    // Advance period if Core is available
-    if (window.Core && typeof window.Core.advancePeriod === "function") {
-      window.Core.advancePeriod(game);
-    } else {
-      // Simple period advancement fallback
-      var periods = ["morning", "afternoon", "night"];
-      var currentIndex = periods.indexOf(game.period || "afternoon");
-      if (currentIndex === 2) {
-        // Night -> next day morning
-        game.day = (game.day || 1) + 1;
-        game.period = "morning";
-      } else {
-        game.period = periods[currentIndex + 1];
-      }
-    }
-
-    // Travel event chance (25%)
-    var travelEvent = null;
-    if (Math.random() < 0.25) {
-      travelEvent = generateTravelEvent(game);
-    }
-
-    return {
-      success: true,
-      msg: "Traveled to " + targetCity.name + ". " + targetCity.description,
-      city: targetCity,
-      event: travelEvent
-    };
+    return { success: true, msg: "Arrived in " + targetCity.name + ".", city: targetCity, firstVisit: firstVisit };
   }
 
-  function generateTravelEvent(game) {
-    var events = [
-      {
-        title: "HIGHWAY CHECKPOINT",
-        message: "State troopers set up a checkpoint on the interstate.",
-        effect: function (g) {
-          var totalInventory = 0;
-          for (var drug in g.inventory) {
-            totalInventory += g.inventory[drug] || 0;
-          }
-          if (totalInventory > 20 && Math.random() < 0.4) {
-            var lostCash = Math.floor((g.cash || 0) * 0.15);
-            g.cash -= lostCash;
-            return "They searched your vehicle and found cash. Lost $" + lostCash.toLocaleString() + " to civil forfeiture.";
-          }
-          return "You bluffed your way through. Keep moving.";
-        }
-      },
-      {
-        title: "ROAD AMBUSH",
-        message: "A rival crew tries to jack you on the highway.",
-        effect: function (g) {
-          g.health = (g.health || 100) - Math.floor(Math.random() * 15 + 5);
-          return "Took some damage in the scuffle but made it through.";
-        }
-      },
-      {
-        title: "SMOOTH RIDE",
-        message: "Met a connect at a rest stop.",
-        effect: function (g) {
-          g.reputation = (g.reputation || 0) + 50;
-          return "New city, new contacts. Reputation +50.";
-        }
+  /** Why a location is closed to the player right now, or null if it is open. */
+  function getLocationLock(game, loc) {
+    if (!isDiscovered(game, loc)) return { reason: "hidden", text: "Word is there's something here. Scout the city to find it." };
+    if (loc.requiresReputation) {
+      var idx = function (n) { return REPUTATION_TIERS.findIndex(function (t) { return t.name === n; }); };
+      if (idx(getReputationTier(game.reputation || 0)) < idx(loc.requiresReputation)) {
+        return { reason: "reputation", text: "Needs " + REPUTATION_TIERS[idx(loc.requiresReputation)].minRep + " rep." };
       }
-    ];
+    }
+    if (loc.availablePeriods.indexOf(game.period) === -1) {
+      return { reason: "closed", text: "Opens " + loc.availablePeriods.join(" and ") + "." };
+    }
+    return null;
+  }
 
-    var ev = events[Math.floor(Math.random() * events.length)];
-    var result = ev.effect(game);
-    return { title: ev.title, message: ev.message, result: result };
+  function isDiscovered(game, loc) {
+    return loc.discovered || !!(game.discovered && game.discovered[loc.id]);
   }
 
   function visitLocation(game, locationId) {
     var location = getLocationById(locationId);
-    if (!location) {
-      return { success: false, msg: "Unknown location." };
-    }
-
-    var period = game.period || "afternoon";
-    if (location.availablePeriods.indexOf(period) === -1) {
-      return {
-        success: false,
-        msg: location.name + " is not available during the " + period + ". Open during: " + location.availablePeriods.join(", ") + "."
-      };
-    }
-
-    if (!location.discovered) {
-      return { success: false, msg: "You haven't discovered this location yet." };
-    }
-
-    // Check reputation requirement
-    if (location.requiresReputation) {
-      var playerTier = getReputationTier(game.reputation || 0);
-      var requiredIndex = REPUTATION_TIERS.findIndex(function (t) {
-        return t.name === location.requiresReputation;
-      });
-      var playerIndex = REPUTATION_TIERS.findIndex(function (t) {
-        return t.name === playerTier;
-      });
-      if (playerIndex < requiredIndex) {
-        return {
-          success: false,
-          msg: "You need to be at least '" + location.requiresReputation + "' reputation to access " + location.name + "."
-        };
-      }
-    }
-
-    // Visiting costs 1 time period
-    if (window.Core && typeof window.Core.advancePeriod === "function") {
-      window.Core.advancePeriod(game);
-    } else {
-      var periods = ["morning", "afternoon", "night"];
-      var currentIndex = periods.indexOf(game.period || "afternoon");
-      if (currentIndex === 2) {
-        game.day = (game.day || 1) + 1;
-        game.period = "morning";
-      } else {
-        game.period = periods[currentIndex + 1];
-      }
-    }
-
-    return {
-      success: true,
-      msg: "Arrived at " + location.name + ". " + location.description,
-      location: location,
-      priceModifier: location.priceModifier,
-      riskLevel: location.riskLevel
-    };
+    if (!location) return { success: false, msg: "Unknown location." };
+    var lock = getLocationLock(game, location);
+    if (lock) return { success: false, msg: lock.text };
+    game.world.currentLocation = location.id;
+    game.locationPriceModifier = location.priceModifier;
+    return { success: true, msg: "You're at " + location.name + ".", location: location };
   }
 
   function discoverLocation(game, locationId) {
     var location = getLocationById(locationId);
-    if (!location) {
-      return { success: false, msg: "Unknown location." };
-    }
-    if (location.discovered) {
-      return { success: false, msg: "You already know about " + location.name + "." };
-    }
-    location.discovered = true;
-    return {
-      success: true,
-      msg: "Discovered: " + location.name + " — " + location.description
-    };
+    if (!location || isDiscovered(game, location)) return { success: false, msg: "Nothing new here." };
+    game.discovered = game.discovered || {};
+    game.discovered[locationId] = true;
+    return { success: true, msg: "Found: " + location.name + ".", location: location };
   }
 
   // ==========================================================
@@ -1121,49 +1157,22 @@
     }
   }
 
+  /** null when the block can be contested, otherwise the reason it can't. */
+  function getClaimBlocker(game, locationId) {
+    _ensureTerritoryState(game);
+    var location = getLocationById(locationId), city = getCityForLocation(locationId);
+    if (!location || location.type !== "block") return "Only blocks can be claimed.";
+    if ((game.territory[city.name] || []).indexOf(locationId) !== -1) return "You already run this block.";
+    if (getReputationTier(game.reputation || 0) === "nobody") return "Nobody knows you yet. Reach 100 rep to claim turf.";
+    return null;
+  }
+
   function claimTerritory(game, cityName, locationId) {
     _ensureTerritoryState(game);
-
-    var city = getCityByName(cityName);
-    if (!city) return { success: false, msg: "Unknown city." };
-
-    var location = getLocationById(locationId);
-    if (!location) return { success: false, msg: "Unknown location." };
-    if (location.type !== "block") {
-      return { success: false, msg: "You can only claim blocks as territory." };
-    }
-
-    if (!game.territory[cityName]) {
-      game.territory[cityName] = [];
-    }
-
-    if (game.territory[cityName].indexOf(locationId) !== -1) {
-      return { success: false, msg: "You already control " + location.name + "." };
-    }
-
-    // Claiming requires reputation
-    var playerTier = getReputationTier(game.reputation || 0);
-    if (playerTier === "nobody") {
-      return { success: false, msg: "You need at least 'known' reputation to claim territory." };
-    }
-
-    // Claiming chance based on risk level (higher risk = harder to claim)
-    var claimChance = 0.9 - (location.riskLevel * 0.1);
-    if (Math.random() > claimChance) {
-      game.health = (game.health || 100) - Math.floor(Math.random() * 20 + 10);
-      return {
-        success: false,
-        msg: "The current crew holding " + location.name + " fought back hard. You took damage and retreated."
-      };
-    }
-
-    game.territory[cityName].push(locationId);
-    game.reputation = (game.reputation || 0) + 200;
-
-    return {
-      success: true,
-      msg: "You claimed " + location.name + " in " + cityName + "! Reputation +200."
-    };
+    if (!game.territory[cityName]) game.territory[cityName] = [];
+    if (game.territory[cityName].indexOf(locationId) === -1) game.territory[cityName].push(locationId);
+    game.reputation = (game.reputation || 0) + 60;
+    return { success: true, msg: "You run " + getLocationById(locationId).name + " now." };
   }
 
   function defendTerritory(game, cityName) {
@@ -1173,28 +1182,21 @@
       return { success: false, msg: "You don't control any territory in " + cityName + "." };
     }
 
-    // Random chance a territory is contested
-    var contested = game.territory[cityName][Math.floor(Math.random() * game.territory[cityName].length)];
+    var blocks = game.territory[cityName];
+    var contested = blocks[Math.floor(Math.random() * blocks.length)];
     var location = getLocationById(contested);
-    var defendChance = 0.6 + (getReputationTier(game.reputation || 0) === "feared" ? 0.2 : 0) +
-                       (getReputationTier(game.reputation || 0) === "legendary" ? 0.3 : 0);
+    var tier = getReputationTier(game.reputation || 0);
+    var muscle = game.crew.filter(function (c) { return c.role === "muscle" && c.alive; }).length;
+    var defendChance = Math.min(0.95, 0.4 + muscle * 0.18 + (tier === "feared" ? 0.15 : 0) + (tier === "legendary" ? 0.25 : 0));
 
     if (Math.random() < defendChance) {
-      game.reputation = (game.reputation || 0) + 100;
-      return {
-        success: true,
-        msg: "Rivals tried to take " + (location ? location.name : contested) + " but your crew held them off. Reputation +100."
-      };
-    } else {
-      // Lost territory
-      var idx = game.territory[cityName].indexOf(contested);
-      if (idx > -1) game.territory[cityName].splice(idx, 1);
-      game.reputation = (game.reputation || 0) - 50;
-      return {
-        success: false,
-        msg: "You lost control of " + (location ? location.name : contested) + ". Reputation -50."
-      };
+      game.reputation += 15;
+      return { success: true, msg: "A crew tried to take " + location.name + ". Your people held it." };
     }
+    blocks.splice(blocks.indexOf(contested), 1);
+    if (!blocks.length) delete game.territory[cityName];
+    game.reputation -= 25;
+    return { success: false, msg: "You lost " + location.name + " in " + cityName + ". Muscle on the crew would have helped." };
   }
 
   function getTerritoryIncome(game) {
@@ -1211,7 +1213,7 @@
       for (var i = 0; i < blocks.length; i++) {
         var location = getLocationById(blocks[i]);
         // Base income per block: $500-$2000 modified by city heat (demand)
-        var baseIncome = 500 + Math.floor(city.baseHeat * 1500);
+        var baseIncome = 300 + Math.floor(city.baseHeat * 900);
         var variance = 0.7 + Math.random() * 0.6;
         var income = Math.floor(baseIncome * variance);
         totalIncome += income;
@@ -1274,8 +1276,9 @@
       cash: 0,
       drugs: {},
       purchased: true,
-      raidProtection: city.baseHeat < 0.5 // Low heat cities have natural raid protection
+      value: price
     };
+    game.properties.push({ kind: "safehouse", city: cityName, value: price });
 
     return {
       success: true,
@@ -1328,17 +1331,22 @@
       return { success: false, msg: "You don't own a safe house in " + cityName + "." };
     }
 
-    if (!game.inventory || (game.inventory[drugName] || 0) < qty) {
+    if (window.Economy.getQty(game, drugName) < qty) {
       return { success: false, msg: "You don't have enough " + drugName + " to stash." };
     }
 
     if (qty <= 0) return { success: false, msg: "Invalid quantity." };
 
-    game.inventory[drugName] -= qty;
-    if (!game.safeHouses[cityName].drugs[drugName]) {
-      game.safeHouses[cityName].drugs[drugName] = 0;
-    }
-    game.safeHouses[cityName].drugs[drugName] += qty;
+    var house = game.safeHouses[cityName];
+    var had = house.drugs[drugName] || 0;
+    house.meta = house.meta || {};
+    var meta = house.meta[drugName] || { quality: 100, cost: 0 };
+    house.meta[drugName] = {
+      quality: (meta.quality * had + window.Economy.getQuality(game, drugName) * qty) / (had + qty),
+      cost: (meta.cost * had + window.Economy.getAvgCost(game, drugName) * qty) / (had + qty)
+    };
+    window.Economy.removeDrugs(game, drugName, qty);
+    house.drugs[drugName] = had + qty;
 
     return {
       success: true,
@@ -1360,9 +1368,13 @@
 
     if (qty <= 0) return { success: false, msg: "Invalid quantity." };
 
-    game.safeHouses[cityName].drugs[drugName] -= qty;
-    if (!game.inventory) game.inventory = {};
-    game.inventory[drugName] = (game.inventory[drugName] || 0) + qty;
+    if (qty > window.Economy.freeSpace(game)) return { success: false, msg: "No room to carry that." };
+
+    var house = game.safeHouses[cityName];
+    var meta = (house.meta && house.meta[drugName]) || { quality: 100, cost: 0 };
+    house.drugs[drugName] -= qty;
+    if (house.drugs[drugName] <= 0) delete house.drugs[drugName];
+    window.Economy.addDrugs(game, drugName, qty, meta.cost, meta.quality);
 
     return {
       success: true,
@@ -1378,9 +1390,8 @@
     var city = getCityByName(cityName);
     if (!city) return null;
 
-    // Raid chance based on city heat: only if heat > 0.8
-    var heatLevel = city.baseHeat + (game.cityHeatModifiers ? (game.cityHeatModifiers[cityName] || 0) : 0);
-    if (heatLevel <= 0.8) return null;
+    // Only a hot city gets doors kicked in.
+    if ((game.heat.cities[cityName] || 0) < 60) return null;
 
     // 15% chance of raid when heat is high
     if (Math.random() > 0.15) return null;
@@ -1450,98 +1461,21 @@
       city: cityName,
       type: businessType,
       name: bType.name,
-      laundersPerDay: bType.laundersPerDay,
-      accumulatedClean: 0,
-      daysOwned: 0,
-      lastCollected: game.day || 1
+      launderPerDay: bType.launderPerDay,
+      income: bType.income
     });
+    game.properties.push({ kind: "business", city: cityName, value: bType.cost });
 
     return {
       success: true,
-      msg: "Purchased " + bType.name + " in " + cityName + " for $" + bType.cost.toLocaleString() + ". Launders up to $" + bType.laundersPerDay.toLocaleString() + "/day."
+      msg: "Purchased " + bType.name + " in " + cityName + " for $" + bType.cost.toLocaleString() + "."
     };
   }
 
-  function collectLaunderedMoney(game) {
+  /** Legitimate daily takings from every front, paid straight to the bank. */
+  function getBusinessIncome(game) {
     _ensureBusinessState(game);
-
-    if (game.businesses.length === 0) {
-      return { success: false, msg: "You don't own any businesses." };
-    }
-
-    var totalCollected = 0;
-    var breakdown = [];
-    var currentDay = game.day || 1;
-
-    for (var i = 0; i < game.businesses.length; i++) {
-      var biz = game.businesses[i];
-      var daysSinceLast = Math.max(0, currentDay - biz.lastCollected);
-      if (daysSinceLast <= 0) continue;
-
-      var earnings = daysSinceLast * biz.laundersPerDay;
-      biz.accumulatedClean = 0;
-      biz.lastCollected = currentDay;
-      biz.daysOwned += daysSinceLast;
-
-      totalCollected += earnings;
-      breakdown.push({
-        name: biz.name,
-        city: biz.city,
-        earned: earnings,
-        days: daysSinceLast
-      });
-    }
-
-    if (totalCollected <= 0) {
-      return { success: false, msg: "Nothing to collect yet. Check back tomorrow." };
-    }
-
-    // Laundered money goes to bank (clean money)
-    game.bank = (game.bank || 0) + totalCollected;
-
-    return {
-      success: true,
-      msg: "Collected $" + totalCollected.toLocaleString() + " in laundered money (deposited to bank).",
-      total: totalCollected,
-      breakdown: breakdown
-    };
-  }
-
-  function getBusinesses(game) {
-    _ensureBusinessState(game);
-    return game.businesses.map(function (biz) {
-      var daysPending = Math.max(0, (game.day || 1) - biz.lastCollected);
-      return {
-        name: biz.name,
-        city: biz.city,
-        type: biz.type,
-        laundersPerDay: biz.laundersPerDay,
-        pendingEarnings: daysPending * biz.laundersPerDay,
-        daysOwned: biz.daysOwned + daysPending
-      };
-    });
-  }
-
-  // ==========================================================
-  // WORLD STATE INITIALIZATION
-  // ==========================================================
-
-  function initWorldState(game) {
-    _ensureTerritoryState(game);
-    _ensureSafeHouseState(game);
-    _ensureBusinessState(game);
-
-    if (!game.currentCity) {
-      game.currentCity = game.city ? game.city.name : "Miami";
-    }
-    if (!game.period) {
-      game.period = "afternoon";
-    }
-    if (!game.cityHeatModifiers) {
-      game.cityHeatModifiers = {};
-    }
-
-    return game;
+    return game.businesses.reduce(function (sum, b) { return sum + (b.income || 0); }, 0);
   }
 
   // ==========================================================
@@ -1557,7 +1491,8 @@
     // Helpers
     getCityByName: getCityByName,
     getLocationById: getLocationById,
-    getAvailableLocations: getAvailableLocations,
+    getLocationLock: getLocationLock,
+    isDiscovered: isDiscovered,
     getCityLocations: getCityLocations,
     getCityForLocation: getCityForLocation,
     getReputationTier: getReputationTier,
@@ -1568,6 +1503,7 @@
     discoverLocation: discoverLocation,
 
     // Territory
+    getClaimBlocker: getClaimBlocker,
     claimTerritory: claimTerritory,
     defendTerritory: defendTerritory,
     getTerritoryIncome: getTerritoryIncome,
@@ -1583,11 +1519,7 @@
 
     // Businesses
     buyBusiness: buyBusiness,
-    collectLaunderedMoney: collectLaunderedMoney,
-    getBusinesses: getBusinesses,
-
-    // Init
-    initWorldState: initWorldState
+    getBusinessIncome: getBusinessIncome
   };
 
 })();
