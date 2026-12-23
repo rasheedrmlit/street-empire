@@ -542,9 +542,9 @@
           explain_debt: {
             id: 'explain_debt',
             speaker: 'Viktor',
-            text: 'You owe what you owe, plus five percent daily interest. The number grows whether you sleep or not. I suggest you do not sleep much. You have thirty days.',
+            text: 'You owe what you owe, plus five percent daily interest. The number grows whether you sleep or not. I suggest you do not sleep much. Take your time. It is expensive.',
             options: [
-              { text: 'Thirty days? That\'s tight.', nextId: 'tight_deadline' },
+              { text: 'Five percent a day? That\'s steep.', nextId: 'steep_interest' },
               { text: 'I understand.', nextId: 'end_meeting' },
             ],
           },
@@ -560,7 +560,7 @@
           not_scared: {
             id: 'not_scared',
             speaker: 'Viktor',
-            text: '...Interesting. Most people soil themselves at this point. Perhaps you are stupid. Perhaps you are brave. Either way, the debt remains. Thirty days.',
+            text: '...Interesting. Most people soil themselves at this point. Perhaps you are stupid. Perhaps you are brave. Either way, the debt remains, and it grows.',
             options: [
               { text: '[Leave]', nextId: 'end_meeting', effects: { relationship: { npcId: 'viktor', amount: 5 } } },
             ],
@@ -568,15 +568,15 @@
           confident: {
             id: 'confident',
             speaker: 'Viktor',
-            text: 'Good. Confidence. I like that. But confidence without results is just noise. Thirty days. Make them count.',
+            text: 'Good. Confidence. I like that. But confidence without results is just noise. Every day costs you. Make them count.',
             options: [
               { text: '[Leave]', nextId: 'end_meeting', effects: { relationship: { npcId: 'viktor', amount: 3 } } },
             ],
           },
-          tight_deadline: {
-            id: 'tight_deadline',
+          steep_interest: {
+            id: 'steep_interest',
             speaker: 'Viktor',
-            text: 'Tight? Yes. Impossible? That depends entirely on you. I have seen people accomplish remarkable things when properly motivated. Consider yourself motivated.',
+            text: 'Steep? Yes. Impossible? That depends entirely on you. I have seen people accomplish remarkable things when properly motivated. Consider yourself motivated.',
             options: [
               { text: '[Leave]', nextId: 'end_meeting' },
             ],
@@ -597,7 +597,7 @@
           start: {
             id: 'start',
             speaker: 'Viktor',
-            text: 'You are behind schedule. The interest does not care about your excuses. It compounds. Like my disappointment.',
+            text: 'You are taking your time. The interest does not care about your excuses. It compounds. Like my disappointment.',
             options: [
               { text: 'I need more time.', nextId: 'more_time' },
               { text: 'I have a partial payment.', nextId: 'partial_pay' },
@@ -2126,7 +2126,7 @@
           id: 'viktor_week1',
           from: 'Viktor',
           subject: 'A Friendly Reminder',
-          body: 'One week gone. Three more to go. The interest does not sleep. Neither should you.',
+          body: 'One week gone. The interest does not sleep. Neither should you.',
           read: false,
           day: day,
           period: window.Core ? window.Core.getPeriodName(game) : 'Morning',
@@ -2135,7 +2135,7 @@
         messages.push({
           id: 'viktor_week2',
           from: 'Viktor',
-          subject: 'Halfway',
+          subject: 'Two Weeks',
           body: 'Fourteen days. Your debt is growing faster than your payments. Gregor is getting bored. You do not want Gregor to get bored.',
           read: false,
           day: day,
@@ -2145,8 +2145,8 @@
         messages.push({
           id: 'viktor_week3',
           from: 'Viktor',
-          subject: 'Nine Days',
-          body: 'Nine days remain. I have been patient. My patience has an expiration date. It is in nine days.',
+          subject: 'Three Weeks',
+          body: 'Three weeks. I am a patient man, because patience pays me every morning. Look at the number again.',
           read: false,
           day: day,
           period: window.Core ? window.Core.getPeriodName(game) : 'Morning',
@@ -2155,8 +2155,8 @@
         messages.push({
           id: 'viktor_final',
           from: 'Viktor',
-          subject: 'Last Warning',
-          body: 'Three days. If I do not have my money, there will be no more messages. Only Gregor. And Gregor does not text.',
+          subject: 'Still Waiting',
+          body: 'You still owe me. Keep it if you like. The number grows, and Gregor likes to visit.',
           read: false,
           day: day,
           period: window.Core ? window.Core.getPeriodName(game) : 'Morning',

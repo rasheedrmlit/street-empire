@@ -40,7 +40,7 @@ async function newGame(prev) {
   const name = val.n.trim() || 'Boss', cn = val.c.trim() || `Casa ${name}`;
   S.game = prev ? Engine.newGamePlus(prev, name, pick, cn) : Engine.newGame(name, pick, cn);
   await enter();
-  await ask({ title: `${esc(S.game.world.currentCity)}, day 1`, body: `<p>You owe Viktor ${money(S.game.resources.debt)} and he adds interest every morning. He wants all of it by day ${Story.getDeadline(S.game)}.</p><ul class="lines"><li><b>Sell.</b> Buy low, carry it, sell high. Working a corner pays best.</li><li><b>Build.</b> Hire dealers, enforcers, chemists, growers and haulers under Cartel.</li><li><b>Take ground.</b> Every district you win pays you daily and gives your people somewhere to work.</li><li><b>Climb.</b> Trade shows what it takes to reach Distributor, Wholesaler and Jefe.</li></ul>`, buttons: [{ label: 'Get to work', value: true }] });
+  await ask({ title: `${esc(S.game.world.currentCity)}, day 1`, body: `<p>You owe Viktor ${money(S.game.resources.debt)} and he adds interest every morning. There is no deadline, but he gets rougher while you owe him.</p><ul class="lines"><li><b>Sell.</b> Buy low, carry it, sell high. Working a corner pays best.</li><li><b>Build.</b> Hire dealers, enforcers, chemists, growers and haulers under Cartel.</li><li><b>Take ground.</b> Every district you win pays you daily and gives your people somewhere to work.</li><li><b>Climb.</b> Trade shows what it takes to reach Distributor, Wholesaler and Jefe.</li></ul>`, buttons: [{ label: 'Get to work', value: true }] });
 }
 async function enter() { S.screen = 'game'; S.tab = 'market'; S.sub = {}; S.open = null; S.city = null; document.body.className = 'playing'; shell(); draw(); syncScene({ cut: true }); musicSync(); if (S.game.battle) await afterBattle(await playBattle()); }
 
@@ -51,9 +51,9 @@ function shell() {
 }
 const meter = (icon, v, max, cls, t) => `<span class="meter ${cls}" title="${t}">${ic(icon)}${bar(v, max)}<b>${Math.round(v)}</b></span>`;
 function hud() {
-  const g = S.game, r = g.resources, heat = g.heat.cities[g.world.currentCity] || 0, un = Phone.getUnreadCount(g), dl = Story.getDeadline(g), left = dl - g.world.day, risk = g.inventory.gear.some((x) => x.id === 'scanner') ? Engine.policeRisk(g) : null;
+  const g = S.game, r = g.resources, heat = g.heat.cities[g.world.currentCity] || 0, un = Phone.getUnreadCount(g), risk = g.inventory.gear.some((x) => x.id === 'scanner') ? Engine.policeRisk(g) : null;
   $('#hud').innerHTML = `<div class="who"><b>${esc(g.cartel.name)}</b><span>${Ladder.rank(g).name}, level ${g.character.level}</span></div>
-    <div class="cash"><b id="cash">${money(r.cash)}</b><span>${r.debt ? `<em class="${left < 6 && g.world.phase === 1 ? 'bad' : ''}">Owes ${short(r.debt)}${g.world.phase === 1 ? `, ${plural(Math.max(0, left), 'day')}` : ''}</em>` : r.bank ? `${short(r.bank)} banked` : 'No debt'}</span></div>
+    <div class="cash"><b id="cash">${money(r.cash)}</b><span>${r.debt ? `Owes ${short(r.debt)}, ${Math.round(r.debtInterestRate * 100)}% a day` : r.bank ? `${short(r.bank)} banked` : 'No debt'}</span></div>
     <div class="meters">${meter('heart', g.character.health, g.character.maxHealth, g.character.health < 35 ? 'low' : 'hp', 'Health')}${meter('heat', heat, 100, heat > 50 ? 'low' : 'ht', `Heat in ${g.world.currentCity}${risk !== null ? `, ${Math.round(risk * 100)}% chance of a stop` : ''}`)}</div>
     <div class="clock"><span class="day">${ic(g.world.period === 2 ? 'moon' : 'sun')}Day ${g.world.day}<small>${TIME[g.world.period]}</small></span><span class="moves" title="Moves left" aria-label="${plural(g.world.moves, 'move')} left">${Array.from({ length: Engine.maxMoves(g) }, (_, i) => `<i class="${i < g.world.moves ? 'on' : ''}"></i>`).join('')}</span><button class="btn ${g.world.moves ? '' : 'primary'} next" data-a="next" title="Move the clock on (N)">${ic('next')}<span>${TIME[(g.world.period + 1) % 3]}</span></button></div>
     <button class="icon" data-a="phone" aria-label="Phone${un ? `, ${un} unread` : ''}" title="Phone (P)">${ic('phone')}${un ? `<i class="badge on">${un}</i>` : ''}</button>`;

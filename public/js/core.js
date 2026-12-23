@@ -146,7 +146,7 @@
         day: 1,
         moves: 0,
         period: 0,   // index into PERIODS: 0=Morning, 1=Afternoon, 2=Night
-        phase: 1,    // Phase 1: Days 1-30 (loan shark deadline), Phase 2: 31+
+        phase: 1,    // Phase 1: Viktor is owed. Phase 2: he has been paid in full.
       },
 
       // -- Heat ---------------------------------------------------------------
@@ -177,7 +177,7 @@
           {
             id: 'pay_shark',
             title: 'Pay Off the Loan Shark',
-            description: `Pay off your $${bg.startingDebt.toLocaleString()} debt before day 30.`,
+            description: `Pay off your $${bg.startingDebt.toLocaleString()} debt.`,
             targetAmount: bg.startingDebt,
             progress: 0,
             completed: false,
@@ -478,13 +478,13 @@
 
       // Apply daily debt interest (compounds on unpaid debt)
       if (game.resources.debt > 0) {
-        game.resources.debt = Math.ceil(
-          game.resources.debt * (1 + game.resources.debtInterestRate)
-        );
+        // With no deadline, interest has to stop somewhere: it never lifts the debt past Viktor's limit.
+        const limit = Math.max(game.resources.debt, 100000);
+        game.resources.debt = Math.min(limit, Math.ceil(game.resources.debt * (1 + game.resources.debtInterestRate)));
       }
 
       // Heat cools overnight, faster in cities you have left behind.
-      // (Phase 2 begins when the engine settles the debt deadline.)
+      // (Phase 2 begins when the engine sees the debt paid.)
       for (const city of Object.keys(game.heat.cities)) {
         const cool = city === game.world.currentCity ? 3 : 7;
         game.heat.cities[city] = Math.max(0, game.heat.cities[city] - cool);

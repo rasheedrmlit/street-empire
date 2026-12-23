@@ -66,13 +66,22 @@ test('bank deposits arrive, and oversized ones raise federal heat', () => {
   assert.equal(g.resources.cash, 200000);
 });
 
-test('missing the deadline ends the game; paying opens phase 2', () => {
-  const a = fresh(); a.world.day = 30; a.world.period = 2;
-  const e = Engine.endPeriod(a).events;
-  assert.ok(e.some((x) => x.type === 'gameover' && x.reason === 'debt'));
-  const b = fresh(); b.world.day = 30; b.world.period = 2; b.resources.cash = 1e5; Engine.repay(b, 1e5);
-  assert.ok(Engine.endPeriod(b).events.some((x) => x.id === 'phase2_opening'));
-  assert.equal(b.world.phase, 2); assert.equal(b.gameOver, false);
+test('there is no deadline: owing money past day 30 never ends the game', () => {
+  const g = fresh(); g.world.day = 29; g.world.period = 2;
+  for (let i = 0; i < 300; i++) {
+    g.character.health = g.character.maxHealth;
+    assert.ok(!Engine.endPeriod(g).events.some((e) => e.type === 'gameover'));
+  }
+  assert.ok(g.world.day > 120 && g.world.phase === 1 && g.resources.debt > 0);
+  assert.ok(g.resources.debt <= Economy.MAX_DEBT, 'interest stops at the loan limit');
+});
+
+test('paying Viktor in full moves the story on, whatever the day', () => {
+  for (const day of [3, 90]) {
+    const g = fresh(); g.world.day = day; g.world.period = 1; g.resources.cash = 1e5; Engine.repay(g, 1e5);
+    assert.ok(Engine.endPeriod(g).events.some((e) => e.id === 'phase2_opening'));
+    assert.equal(g.world.phase, 2); assert.equal(g.gameOver, false);
+  }
 });
 
 test('health can reach zero and that is fatal', () => {
