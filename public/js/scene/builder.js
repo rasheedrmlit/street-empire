@@ -164,7 +164,7 @@ function landmark(root, cfg, { blocks, clutter, tanks, cones, beacons, rand }) {
   const glow = (color, gain = 1) => { const m = new THREE.MeshBasicMaterial({ color }); m.userData = { base: new THREE.Color(color), gain }; m.onBeforeRender = () => m.color.copy(m.userData.base).multiplyScalar(0.3 + U.uNight.value * 1.8 * gain); return m; };
   const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   const cyl = (a, b, h, n = 32) => new THREE.CylinderGeometry(a, b, h, n).translate(0, h / 2, 0);
-  const glassy = weave(new THREE.MeshStandardMaterial({ color: 0x2c3a46, roughness: 0.12, metalness: 0.6 }), 'glassy', { fGlow: `{ float a = atan(vNw.x, vNw.z) * 9., f = floor(vW.y / 4.); vec2 id = vec2(floor(a * 1.4), f); totalEmissiveRadiance += vec3(1.,.86,.62) * step(h21(id), uLit * .7) * step(.25, fract(vW.y / 4.)) * step(.15, fract(a * 1.4)) * uNight * .8; }` });
+  const glassy = weave(new THREE.MeshStandardMaterial({ color: 0x2c3a46, roughness: 0.12, metalness: 0.6 }), 'glassy', { fGlow: `{ float a = atan(vNw.x + 1e-5, vNw.z + 1e-5) * 9., f = floor(vW.y / 4.); vec2 id = vec2(floor(a * 1.4), f); totalEmissiveRadiance += vec3(1.,.86,.62) * step(h21(id), uLit * .7) * step(.25, fract(vW.y / 4.)) * step(.15, fract(a * 1.4)) * uNight * .8; }` });
   switch (cfg.landmark) {
     case 'empire': {
       const c = 0xb9ae9c; let y = 0;
@@ -184,7 +184,7 @@ function landmark(root, cfg, { blocks, clutter, tanks, cones, beacons, rand }) {
     case 'strip': {
       mesh(cyl(7, 15, 215, 16), K.matte, -46, 0, Z); mesh(cyl(27, 9, 18, 32), glassy, -46, 215, Z); mesh(cyl(28, 28, 5, 32), glow(0xff4fa0, 1.1), -46, 233, Z); mesh(cyl(0.6, 4, 70, 8), glow(0xffd27a), -46, 238, Z); beacons.push([-46, 310, Z]);
       const pyr = mesh(new THREE.ConeGeometry(70, 74, 4).rotateY(Math.PI / 4).translate(0, 37, 0), new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.08, metalness: 0.8 }), 118, 0, -330); pyr.userData.x = 1;
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(34, 3, 900, 24, 1, true).translate(0, 450, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNight: U.uNight }, vertexShader: 'varying float h; void main(){ h = position.y / 900.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying float h; uniform float uNight; void main(){ gl_FragColor = vec4(vec3(.8,.9,1.) * uNight * .07 * pow(1.-h, 3.), 1.); }' })); beam.position.set(118, 74, -330); root.add(beam);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(34, 3, 900, 24, 1, true).translate(0, 450, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNight: U.uNight }, vertexShader: 'varying float h; void main(){ h = position.y / 900.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying float h; uniform float uNight; void main(){ gl_FragColor = vec4(vec3(.8,.9,1.) * uNight * .07 * pow(max(0., 1. - h), 3.), 1.); }' })); beam.position.set(118, 74, -330); root.add(beam);
       const wheel = new THREE.Group(); wheel.add(new THREE.Mesh(new THREE.TorusGeometry(48, 1.1, 6, 64), glow(0xff5cc8, 1.2))); for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; const pod = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8), glow(i % 2 ? 0x7ad7ff : 0xffe08a, 0.9)); pod.position.set(Math.cos(a) * 48, Math.sin(a) * 48, 0); wheel.add(pod); } wheel.position.set(-92, 74, -230); root.add(wheel); root.userData.wheel = wheel; break;
     }
     case 'needle': {
@@ -221,11 +221,17 @@ function waterMaterial() {
   });
 }
 
-/** The club lot: dark frontage, canopy, lit doorway. */
+/** The club lot: brick frontage, canopy, lit doorway. */
 function club(root, K, clutter, cfg) {
   const x = -17, g = new THREE.Group();
-  clutter.add(x - 9, 0, -1, 18, 11, 25, 0, 0x15161a); clutter.add(x + 0.2, 4.6, -1, 0.5, 0.5, 25, 0, 0x0b0b0d);
-  clutter.add(x + 1.6, 3.5, -1, 3.6, 0.32, 7.5, 0, 0x101014);
+  const brick = weave(new THREE.MeshStandardMaterial({ color: 0x9c6258, roughness: 0.9 }), 'clubbrick', { fColor: `if (abs(vNw.y) < .5) { float u = abs(vNw.x) > .5 ? vW.z : vW.x, row = floor(vW.y * 5.); vec2 q = vec2(u * 2. + .5 * mod(row, 2.), vW.y * 5.), id = floor(q), f = fract(q);
+    float near = 1. - smoothstep(.15, .6, fwidth(q.y)); float mortar = max(step(f.x, .05), step(f.y, .13)); diffuseColor.rgb *= mix(1., mix(.82 + .36 * h21(id), 1.35, mortar), near) * (.8 + .4 * vnoise(vec2(u * .5, vW.y * .35))); } else diffuseColor.rgb = vec3(.24, .235, .23);` });
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(18, 11, 25).translate(0, 5.5, 0), brick); shell.position.set(x - 9, 0, -1); shell.castShadow = shell.receiveShadow = true; g.add(shell);
+  // Stone base, cornice, piers and tall shuttered windows break up the long wall.
+  clutter.add(x + 0.05, 0, -1, 0.35, 0.9, 25.1, 0, 0x8b8379); clutter.add(x + 0.2, 4.6, -1, 0.5, 0.5, 25, 0, 0xb3a795); clutter.add(x - 8.9, 10.7, -1, 18.7, 0.55, 25.7, 0, 0xb3a795);
+  [-13.1, -8.4, 6.4, 11.1].forEach((z) => clutter.add(x + 0.1, 0.9, z, 0.45, 9.8, 0.7, 0, 0x8a564d));
+  [-10.8, 8.8].forEach((z) => [1.4, 6].forEach((y) => { clutter.add(x + 0.05, y - 0.15, z, 0.3, 3, 2.5, 0, 0xb3a795); clutter.add(x + 0.12, y, z, 0.3, 2.7, 2.1, 0, 0x3f5558); }));
+  clutter.add(x + 1.6, 3.5, -1, 3.6, 0.32, 7.5, 0, 0x6e2437);
   const strip = (w, h, d, px, py, pz, c, gain) => { const m = new THREE.MeshBasicMaterial({ color: c }); const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); const b = new THREE.Color(c); o.onBeforeRender = () => m.color.copy(b).multiplyScalar(0.25 + U.uNight.value * gain); o.position.set(px, py, pz); g.add(o); };
   strip(0.08, 2.7, 3, x + 0.12, 1.5, -1, 0xff3f7f, 1.3);
   for (let i = 0; i < 11; i++) strip(0.13, 0.13, 0.13, x + 3.45, 3.42, -4.4 + i * 0.68, 0xffd9a0, 5);

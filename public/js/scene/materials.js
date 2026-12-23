@@ -38,7 +38,7 @@ const LAMPS = /* glsl */`
       }
     }
     vec3 c = uLamp * sum * reach * uNight;
-    if (uSpot.w > 0.) { float r = length(w.xz - uSpot.xy); c += vec3(.85, .93, 1.) * smoothstep(uSpot.z, uSpot.z * .55, r) * uSpot.w; }
+    if (uSpot.w > 0.) { float r = length(w.xz - uSpot.xy); c += vec3(.85, .93, 1.) * (1. - smoothstep(uSpot.z * .55, uSpot.z, r)) * uSpot.w; }
     return c;
   }
 `;
@@ -110,6 +110,7 @@ export function facadeMaterial() {
             // Rooms behind the glass: intersect the view ray with a box.
             vec3 rd = normalize(vW - cameraPosition);
             vec3 q = vec3(dot(rd, tang), rd.y, max(.05, -dot(rd, n)));
+            q += (1. - step(1e-4, abs(q))) * 2e-4; // looking straight along a wall
             vec3 p0 = vec3(f * cell, 0.), rm = vec3(cell, 4.5);
             vec3 t = (step(0., q) * rm - p0) / q; float tm = min(min(t.x, t.y), t.z);
             vec3 hit = (p0 + q * tm) / rm;
@@ -161,40 +162,40 @@ export function roadMaterial(mode) {
       vec2 p = vec2(x, z); float ax = abs(x), fz = fwidth(z), dist = length(vW - cameraPosition);
       float n = fbm(p * .5), fine = mix(vnoise(p * 14.), .5, smoothstep(10., 45., dist));
       vec3 c = vec3(.062, .063, .067) * (.72 + .45 * n + .3 * fine);
-      c *= 1. - .16 * smoothstep(1.1, .2, abs(abs(ax - ${mode === 2 ? '3.6' : '4.5'}) - 1.7)); // tyre polish
+      c *= 1. - .16 * (1. - smoothstep(.2, 1.1, abs(abs(ax - ${mode === 2 ? '3.6' : '4.5'}) - 1.7))); // tyre polish
       float seam = abs(x - 1.3 * sin(z * .11) - 5. * (vnoise(vec2(floor(z / 19.), 3.)) - .5) * 3.);
-      c = mix(c, vec3(.025), smoothstep(.05, .02, seam) * step(.45, vnoise(vec2(z * .05, 9.))) * .8);
+      c = mix(c, vec3(.025), (1. - smoothstep(.02, .05, seam)) * step(.45, vnoise(vec2(z * .05, 9.))) * .8);
       float wear = .55 + .45 * smoothstep(.25, .65, fbm(p * 1.7 + 4.));
       vec3 white = vec3(.62) * wear, yellow = vec3(.6, .4, .06) * wear;
       ${mode === 0 ? `
       float cz = mod(z + 45., 90.) - 45.; float inter = 1. - smoothstep(8.9, 9.1, abs(cz));
-      float dl = smoothstep(.07, .04, abs(ax - .16)); c = mix(c, yellow, dl * (1. - inter));
-      float dash = step(mod(z, 9.), 3.) ; c = mix(c, white, smoothstep(.075, .045, abs(ax - 4.5)) * dash * (1. - inter));
-      c = mix(c, white, smoothstep(.06, .03, abs(ax - 8.1)) * (1. - inter) * .7);
+      float dl = (1. - smoothstep(.04, .07, abs(ax - .16))); c = mix(c, yellow, dl * (1. - inter));
+      float dash = step(mod(z, 9.), 3.) ; c = mix(c, white, (1. - smoothstep(.045, .075, abs(ax - 4.5))) * dash * (1. - inter));
+      c = mix(c, white, (1. - smoothstep(.03, .06, abs(ax - 8.1))) * (1. - inter) * .7);
       float cw = step(9.6, abs(cz)) * step(abs(cz), 12.4); c = mix(c, white, cw * step(.5, fract(x * .85)) * step(ax, 10.6));
       c = mix(c, white, step(13.4, abs(cz)) * step(abs(cz), 13.9) * step(ax, 8.1));` : mode === 1 ? '' : `
-      float dash = step(mod(z, 12.), 3.6); c = mix(c, white, smoothstep(.08, .05, min(ax, abs(ax - 3.6))) * dash);
-      c = mix(c, x < 0. ? yellow : white, smoothstep(.09, .06, abs(ax - 7.3)));`}
+      float dash = step(mod(z, 12.), 3.6); c = mix(c, white, (1. - smoothstep(.05, .08, min(ax, abs(ax - 3.6)))) * dash);
+      c = mix(c, x < 0. ? yellow : white, (1. - smoothstep(.06, .09, abs(ax - 7.3))));`}
       float low = fbm(p * .11 + 31.); 
-      gPud = smoothstep(.52, .4, low) * smoothstep(.1, .8, uWet) ;
+      gPud = (1. - smoothstep(.4, .52, low)) * smoothstep(.1, .8, uWet) ;
       float gutter = smoothstep(9.2, 10.8, ax) * uWet * ${mode === 0 ? '.8' : '0.'};
       gPud = clamp(max(gPud, gutter), 0., 1.);
       c *= mix(1., .55, uWet * .8);
       diffuseColor.rgb = c;
       gRip = vec2(0.);
       if (uRain > .01 && dist < 45.) { for (int i = 0; i < 2; i++) { vec2 q = p * (1.3 + float(i) * .7) + float(i) * 13.; vec2 id = floor(q); vec2 o = fract(q) - .5 - .5 * (vec2(h21(id), h21(id + 5.)) - .5);
-        float t = fract(uTime * 1.3 + h21(id + 9.)), r = length(o); gRip += normalize(o + 1e-4) * sin((r - t * .5) * 60.) * smoothstep(.08, 0., abs(r - t * .5)) * (1. - t) * uRain; } }
+        float t = fract(uTime * 1.3 + h21(id + 9.)), r = length(o); gRip += normalize(o + 1e-4) * sin((r - t * .5) * 60.) * (1. - smoothstep(0., .08, abs(r - t * .5))) * (1. - t) * uRain; } }
     }`,
     lampGain: '4.6', fRough: 'roughnessFactor = mix(mix(.93, .42, uWet), .04, gPud);',
     fNormal: 'normal = normalize(normal + (viewMatrix * vec4(gRip.x, 0., gRip.y, 0.)).xyz * .18);',
     fGlow: `if (uMirrorOn > 0.) {
-      vec4 mp = uMirrorMat * vec4(vW, 1.); vec2 uv = mp.xy / mp.w;
+      vec4 mp = uMirrorMat * vec4(vW, 1.); vec2 uv = mp.xy / max(mp.w, 1e-3);
       float rough = mix(1., .06, gPud);
       vec2 jit = vec2(vnoise(vW.xz * 5.) - .5, (vnoise(vW.xz * 3. + 7.) - .5) * 2.) * .035 * rough + gRip * .012;
       vec3 refl = vec3(0.);
       for (int i = 0; i < 5; i++) { float k = (float(i) - 2.) * rough; refl += texture2D(tMirror, clamp(uv + jit + vec2(k * .0018, k * .018), .001, .999)).rgb; }
-      refl /= 5.;
-      vec3 vd = normalize(cameraPosition - vW); float fres = .03 + .97 * pow(1. - max(vd.y, 0.), 5.);
+      refl /= 5.; if (!(refl.r + refl.g + refl.b < 1e4)) refl = vec3(0.);
+      vec3 vd = normalize(cameraPosition - vW); float fres = .03 + .97 * pow(1. - clamp(vd.y, 0., 1.), 5.);
       totalEmissiveRadiance += min(refl, vec3(6.)) * fres * mix(.06 + .42 * uWet, 1., gPud);
     }`
   });
@@ -236,14 +237,14 @@ export function skyMaterial() {
         float s = max(dot(d, uSunDir), 0.);
         c += uSunCol * (pow(s, 8.) * .16 + pow(s, 64.) * .35);
         vec2 sp = d.xz / (h + .25) * 60.; vec2 si = floor(sp); float st = h21(si);
-        c += uStars * step(.988, st) * smoothstep(.12, .0, length(fract(sp) - .5)) * (.5 + .5 * sin(uTime * 2. + st * 400.)) * smoothstep(.05, .3, h);
+        c += uStars * step(.988, st) * (1. - smoothstep(.0, .12, length(fract(sp) - .5))) * (.5 + .5 * sin(uTime * 2. + st * 400.)) * smoothstep(.05, .3, h);
         vec3 disc = uSunCol * smoothstep(.99935, .9996, dot(d, uSunDir)) * 14.;
         vec2 q = d.xz / (h + .13) * 1.15 + uTime * .0035;
         float n = fbm(q + fbm(q * 1.7) * .5), cl = smoothstep(1. - uCover - .18, 1. - uCover + .22, n + .12) * smoothstep(.0, .14, h);
         float lit = clamp(fbm(q + uSunDir.xz * .16) - n + .55, 0., 1.);
         vec3 cc = mix(uCloudDark, uCloudLit, lit) + uSunCol * pow(s, 6.) * .28 * (1. - n);
         c = mix(c + disc, cc, cl * .93);
-        c *= mix(1., .3, smoothstep(0., -.12, d.y));
+        c *= mix(1., .3, (1. - smoothstep(-.12, 0., d.y)));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
