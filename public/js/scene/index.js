@@ -71,6 +71,15 @@ class CityScene {
     if (t.bloom) {
       const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: t.samples });
       this.composer = new EffectComposer(r, rt); this.composer.addPass(new RenderPass(this.scene, this.camera));
+      // One invalid pixel, blurred by the bloom, becomes a black hole over the picture. Patch any from their neighbours first.
+      this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse;
+          bool bad(vec3 c){ uvec3 e = floatBitsToUint(c) & 0x7f800000u; return e.r == 0x7f800000u || e.g == 0x7f800000u || e.b == 0x7f800000u; }
+          void main(){ ivec2 p = ivec2(gl_FragCoord.xy), top = textureSize(tDiffuse, 0) - 1; vec3 c = texelFetch(tDiffuse, p, 0).rgb;
+            if (bad(c)) { vec3 sum = vec3(0.); float n = 0.;
+              for (int i = 0; i < 9; i++) { vec3 s = texelFetch(tDiffuse, clamp(p + ivec2(i % 3 - 1, i / 3 - 1) * 2, ivec2(0), top), 0).rgb; if (!bad(s)) { sum += s; n += 1.; } }
+              c = n > 0. ? sum / n : vec3(0.); }
+            gl_FragColor = vec4(clamp(c, 0., 100.), 1.); }` }));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.62, 1.0); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
       this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFade: { value: 0 }, uHurt: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uT, uFade, uHurt;
