@@ -530,10 +530,10 @@
     {
       id: 'ironman',
       name: 'Ironman',
-      description: 'Complete Phase 1 without health dropping below 50. Built like a tank.',
+      description: 'Reach day 30 debt-free without health dropping below 50. Built like a tank.',
       emoji: '\uD83E\uDDBE',
       condition: function (game) {
-        return (game.stats && game.stats.phase1Complete && game.stats.healthNeverBelow50 === true);
+        return (game.stats && game.day >= 30 && game.debt <= 0 && game.stats.healthNeverBelow50 === true);
       }
     }
   ];

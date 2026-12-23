@@ -171,8 +171,8 @@
       events.push({ type: 'notice', text: `${loc.name} closed for now. You're back on the street.` });
     }
 
-    const deadline = settleDeadline(game);
-    if (deadline) events.push(deadline);
+    const paid = settleDebt(game);
+    if (paid) events.push(paid);
     if (game.gameOver) return settle(game, { success: true, events });
 
     const beats = Story.checkStoryBeats(game);
@@ -281,16 +281,14 @@
     return text;
   }
 
-  function settleDeadline(game) {
-    const d = Story.checkDeadline(game);
-    if (!d) return null;
-    if (d.status === 'failed') return finish(game, 'debt');
+  /** There is no deadline: the story moves on whenever Viktor is paid in full. */
+  function settleDebt(game) {
+    if (game.world.phase !== 1 || game.resources.debt > 0) return null;
     game.world.phase = 2;
     game.stats.phase1Complete = true;
     const beat = Story.STORY_BEATS.find((b) => b.id === 'phase2_opening');
-    if (d.status === 'partial') game.resources.debtInterestRate = 0.02;
     Story.applyStoryBeat(game, beat);
-    return { type: 'beat', id: beat.id, title: beat.title, messages: [d.message, ...beat.messages.slice(1)], choices: null };
+    return { type: 'beat', id: beat.id, title: beat.title, messages: beat.messages, choices: null };
   }
 
   function beatEvent(game, beat) {
@@ -748,9 +746,6 @@
       title = 'Six Feet Under';
       narrative = Story.getEndingNarrative('six_feet_under');
       total = Math.floor(Object.values(score.breakdown).reduce((a, b) => a + b, 0) * 0.5);
-    } else if (reason === 'debt') {
-      title = 'The Shark Collects';
-      narrative = ['The deadline passed and the money was not there.', "Viktor's people don't knock. By morning your phone is ringing in an empty room, and by noon somebody else is working your corner."];
     } else if (score.ending.id === 'behind_bars' && game.heat.federal <= 75) {
       title = 'Walked Away';
       narrative = ['You settled up, packed one bag and left the phone in a storm drain.', 'No headline, no funeral, no trial. Most people in this business never get to write that ending.'];

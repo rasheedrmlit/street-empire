@@ -12,7 +12,7 @@
   'use strict';
 
   // ---------------------------------------------------------------------------
-  // Story Beat Definitions  (Phase 1: Days 1-30)
+  // Story Beat Definitions  (Phase 1: while Viktor is owed. Phase 2: once he is paid.)
   // ---------------------------------------------------------------------------
 
   const STORY_BEATS = [
@@ -25,16 +25,16 @@
       title: "Viktor's Warning",
       messages: [
         "The room smells like cigarette smoke and old leather. Viktor leans forward, gold teeth catching the dim light.",
-        "\"You owe me, and I don't forget. You've got thirty days. Thirty. After that, I stop being reasonable.\"",
+        "\"You owe me, and I don't forget. Five percent. Every day. Take as long as you like. I get richer while you think about it.\"",
         "He slides a crumpled photo across the table. Your family. Your address. The message is clear.",
-        "\"The clock starts now. Don't make me come looking for you.\"",
+        "\"The number only goes up. Don't make me come looking for you.\"",
       ],
       effect(game) {
         game.flags.opening_played = true;
         game.phone.messages.push({
           id: 'viktor_opening',
           from: 'Viktor',
-          subject: '30 Days',
+          subject: 'Interest',
           body: "You know what happens if you don't pay. Don't test me.",
           read: false,
           day: game.world.day,
@@ -157,23 +157,23 @@
       title: "The Squeeze Tightens",
       messages: [
         "Viktor is waiting outside your safe house, leaning against a black SUV. He doesn't look happy.",
-        "\"Twenty days. You're running out of runway.\" He lights a cigarette, the flame illuminating the scar across his jaw.",
+        "\"Twenty days of interest. You must enjoy paying me.\" He lights a cigarette, the flame illuminating the scar across his jaw.",
         "\"I've seen a lot of people in your shoes. Most of them are buried in the desert now.\"",
       ],
       choices: [
         {
-          text: "Try to negotiate for more time. (Requires Charisma 8+)",
+          text: "Talk him down to 2% interest. (Requires Charisma 8+)",
           condition(game) {
             return game.character.stats.charisma >= 8;
           },
           effect(game) {
             game.flags.viktor_extension = true;
-            // Push deadline to day 40
+            game.resources.debtInterestRate = Math.min(game.resources.debtInterestRate, 0.02);
             game.phone.messages.push({
               id: 'viktor_extension',
               from: 'Viktor',
-              subject: 'Extension Granted',
-              body: "You talk a good game. Ten more days. That's it. Don't waste them.",
+              subject: 'New Terms',
+              body: "You talk a good game. Two percent a day from now on. Don't make me regret it.",
               read: false,
               day: game.world.day,
               period: 'Morning',
@@ -197,16 +197,15 @@
       period: 2,
       phase: 1,
       flag: 'viktor_final_warning',
-      title: "Last Chance",
+      title: "Another Reminder",
       conditions(game) {
         const bg = _getBackstoryDebt(game);
         return game.resources.debt > bg * 0.5;
       },
       messages: [
         "They come at night. Three of them this time, and they're not here to talk.",
-        "\"Viktor's done being patient,\" the leader says, pulling a gun. \"You've got five days. After that, we're not coming for your money anymore.\"",
+        "\"Viktor's done being patient,\" the leader says, pulling a gun. \"Pay him down, or we keep coming back.\"",
         "They pistol-whip you and vanish into the darkness. Blood drips onto the concrete.",
-        "Five days. That's all you have left.",
       ],
       effect(game) {
         game.flags.viktor_final_warning = true;
@@ -215,22 +214,6 @@
         if (window.Core && window.Core.adjustHeat) {
           window.Core.adjustHeat(game, game.world.currentCity, 5);
         }
-      },
-    },
-    {
-      id: 'deadline_day',
-      day: 30,
-      period: 0,
-      phase: 1,
-      flag: 'deadline_reached',
-      title: "Judgement Day",
-      messages: [
-        "Day thirty. The air feels heavier. Every shadow looks like one of Viktor's men.",
-        "Your phone rings. Viktor. \"Time's up. You know the address. Be there at midnight. Bring everything you've got.\"",
-      ],
-      effect(game) {
-        game.flags.deadline_reached = true;
-        // The actual deadline resolution happens in determineEnding or a special handler
       },
     },
     {
@@ -244,10 +227,10 @@
       },
       title: "New Horizons",
       messages: [
-        "You survived Viktor. Whether you paid in full or found another way, the shark is off your back.",
+        "You paid Viktor in full. The shark is off your back.",
         "But the game doesn't stop. The streets stretch out ahead of you, every city a kingdom waiting to be claimed.",
         "The question now isn't survival — it's legacy. How far will you go? How high will you climb?",
-        "The feds have started to notice. The DEA has a file with your name on it. The real game starts now.",
+        "Sooner or later the feds will learn your name. The real game starts now.",
       ],
       effect(game) {
         game.flags.phase2_started = true;
@@ -255,7 +238,7 @@
           id: 'phase2_intro',
           from: 'Unknown',
           subject: 'The Big Leagues',
-          body: "Word on the street is you survived Viktor. Impressive. But the feds are building a case. Watch your back.",
+          body: "Word on the street is you survived Viktor. Impressive. The feds will want to know your name next. Watch your back.",
           read: false,
           day: game.world.day,
           period: 'Morning',
@@ -2293,44 +2276,6 @@
     return quest;
   }
 
-  /**
-   * Check if the player's deadline has passed and determine consequences.
-   *
-   * @param {object} game - The game state.
-   * @returns {object|null} - Deadline status or null if not applicable.
-   */
-  function getDeadline(game) {
-    return game.flags.viktor_extension ? 40 : 30;
-  }
-
-  function checkDeadline(game) {
-    if (game.world.phase !== 1) return null;
-
-    const deadline = getDeadline(game);
-
-    if (game.world.day > deadline) {
-      if (game.resources.debt <= 0) {
-        return {
-          status: 'paid',
-          message: 'You paid off Viktor in full. The shark swims away — for now.',
-        };
-      } else if (game.resources.debt < _getBackstoryDebt(game) * 0.25) {
-        return {
-          status: 'partial',
-          message: 'Viktor takes what you have. It is not enough, but he lets you live. Barely. The debt remains, but the deadline is gone.',
-        };
-      } else {
-        return {
-          status: 'failed',
-          message: 'Viktor is done waiting. His men come for you in the night. This is not going to end well.',
-          damage: 50,
-        };
-      }
-    }
-
-    return null;
-  }
-
   // ---------------------------------------------------------------------------
   // Public API
   // ---------------------------------------------------------------------------
@@ -2346,8 +2291,6 @@
     // Story progression
     checkStoryBeats,
     applyStoryBeat,
-    checkDeadline,
-    getDeadline,
 
     // Quest management
     getAvailableQuests,
