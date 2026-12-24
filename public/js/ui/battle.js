@@ -1,3 +1,4 @@
+import { face, figure } from './faces.js';
 import { S, $, $$, esc, plain, money, plural, ic, bar, sfx, ask, wait, calm } from './kit.js';
 const { Engine, Cartel, Ladder } = window;
 const INTENT = { shoot: 'Aiming at', heavy: 'Heavy shot at', cover: 'Taking cover', stunned: 'Pinned down' };
@@ -8,7 +9,7 @@ export async function pickSquad({ title, text, power, foe, count, enemies, backL
   const chosen = new Set(pool.filter((s) => s.role === 'enforcer').concat(pool.filter((s) => s.role !== 'enforcer')).slice(0, max).map((s) => s.id));
   const odds = () => Cartel.estimate(g, power, [...chosen], foe, count);
   const html = () => `${text ? `<p>${plain(text)}</p>` : ''}<div class="odds"><span>${foe === 'police' ? ic('police') : ''}${esc(foe ? Cartel.foeName(foe) : 'Unknown crew')}<small>${enemies} expected</small></span><b class="o-${odds().toLowerCase()}">${odds()}</b><span>${plural(chosen.size + 1, 'person')}<small>${Ladder.ARMS[g.cartel.arms].name}</small></span></div>
-    <div class="squad">${pool.map((s) => `<button data-pick="${s.id}" aria-pressed="${chosen.has(s.id)}" class="r-${s.role}">${ic(s.role)}<b>${esc(plain(s.name).split(' ')[0])}</b><small>${Cartel.ROLES[s.role].name} ${s.lvl}</small></button>`).join('') || '<p class="note">Nobody is free to come. Hire people under Cartel, or go alone.</p>'}</div>${pool.length ? `<p class="note">You can bring ${max}. ${foe === 'police' ? 'Beating the police works, and costs you federal heat.' : ''}</p>` : ''}`;
+    <div class="squad">${pool.map((s) => `<button data-pick="${s.id}" aria-pressed="${chosen.has(s.id)}" class="r-${s.role}">${face(s)}<b>${ic(s.role)}${esc(plain(s.name).split(' ')[0])}</b><small>${Cartel.ROLES[s.role].name} ${s.lvl}</small></button>`).join('') || '<p class="note">Nobody is free to come. Hire people under Cartel, or go alone.</p>'}</div>${pool.length ? `<p class="note">You can bring ${max}. ${foe === 'police' ? 'Beating the police works, and costs you federal heat.' : ''}</p>` : ''}`;
   const go = await ask({ title: plain(title), body: html(), cls: 'wide', buttons: [{ label: 'Fight', value: true, cls: 'primary danger' }, { label: backLabel, note: backNote, value: false }],
     wire: (m) => { $('.sheet-body', m).onclick = (e) => { const b = e.target.closest('[data-pick]'); if (!b) return; const id = b.dataset.pick; if (chosen.has(id)) chosen.delete(id); else if (chosen.size < max) chosen.add(id); sfx('Click'); $('.sheet-body', m).innerHTML = html(); const again = $(`[data-pick="${CSS.escape(id)}"]`, m); if (again) again.focus(); }; } });
   return go ? [...chosen] : null;
@@ -21,7 +22,7 @@ export function playBattle() {
   all.forEach((u) => { hp[u.id] = u.hp; down[u.id] = u.down; });
   if (sc) { sc.setView('battle', { cut: true, kind: b.foe === 'police' ? 'police' : 'crew' }); sc.setInsets(0, 0, 0, 0); }
   const colour = b.foe === 'police' ? 0x16233f : b.foe && Cartel.CARTELS[b.foe] ? Cartel.CARTELS[b.foe].color : 0x5a1f22;
-  const stage = () => sc && sc.setBattle(all.map((u) => ({ ...u, down: down[u.id] })), colour);
+  const stage = () => sc && sc.setBattle(all.map((u) => ({ ...u, down: down[u.id], face: u.side === 'us' && u.id !== 'you' ? figure(u) : null })), colour);
   stage(); document.body.classList.add('fighting');
   o.className = `on battle ${sc ? '' : 'flat'}`;
   o.innerHTML = `<div class="tags"></div><div class="btop"><b>${plain(b.name)}</b><span id="round"></span></div><div class="bline" role="status" aria-live="polite"></div><div class="bbar"><div class="crewbar"></div><div class="moves"></div></div>`;
@@ -33,7 +34,7 @@ export function playBattle() {
     sel();
     $('#round').textContent = `Round ${b.round}`; $('.bline', o).textContent = line;
     $('.tags', o).innerHTML = all.map((u) => { const them = u.side === 'them', I = them && !locked && u.intent; return `<button class="tag-u ${u.side} ${down[u.id] ? 'down' : ''} ${target === u.id ? 'target' : ''} ${active === u.id && !locked ? 'active' : ''}" data-u="${u.id}" ${down[u.id] ? 'tabindex="-1"' : ''} aria-label="${nm(u.id)}, ${hp[u.id]} health${I ? `, ${INTENT[u.intent.type]} ${u.intent.target ? nm(u.intent.target) : ''}` : ''}">${I ? `<span class="intent i-${u.intent.type}">${ic(u.intent.type)}${u.intent.target ? nm(u.intent.target) : ''}</span>` : ''}<span class="n">${u.side === 'us' && u.role !== 'boss' ? ic(u.role) : ''}${nm(u.id)}${u.cover ? ic('cover') : ''}</span>${bar(hp[u.id], u.max, them ? 'foe' : 'hp')}</button>`; }).join('');
-    $('.crewbar', o).innerHTML = b.us.map((u) => `<button data-pickunit="${u.id}" class="chip-u r-${u.role} ${down[u.id] ? 'down' : ''} ${u.acted ? 'acted' : ''}" aria-pressed="${active === u.id}" ${down[u.id] || u.acted ? 'disabled' : ''}>${ic(u.role)}<b>${nm(u.id)}</b>${bar(hp[u.id], u.max, 'hp')}</button>`).join('');
+    $('.crewbar', o).innerHTML = b.us.map((u) => `<button data-pickunit="${u.id}" class="chip-u r-${u.role} ${down[u.id] ? 'down' : ''} ${u.acted ? 'acted' : ''}" aria-pressed="${active === u.id}" ${down[u.id] || u.acted ? 'disabled' : ''}>${u.id === 'you' ? ic(u.role) : face(u, 'sm')}<b>${nm(u.id)}</b>${bar(hp[u.id], u.max, 'hp')}</button>`).join('');
     const on = $('.crewbar [aria-pressed=true]', o); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const u = b.us.find((x) => x.id === active), T = b.them.find((x) => x.id === target);
     if (!u || !T) { $('.moves', o).innerHTML = '<span class="note">Their move.</span>'; return; }

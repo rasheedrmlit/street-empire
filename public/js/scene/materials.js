@@ -63,6 +63,8 @@ export function weave(mat, key, p = {}) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.fRough || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${p.fMetal || ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.fNormal || ''}`)
+      // Wet ground mirrors a strobe straight at the lens; keep it a glint, not a hole in the picture.
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.1));')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * lampLight(vW, normalize(vNw)) * ${p.lampGain || '2.6'};\n${p.fGlow || ''}`);
   };

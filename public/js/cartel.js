@@ -310,7 +310,7 @@
       Object.keys(st).sort((a, b) => base(b) - base(a)).forEach((drug) => {
         const price = Economy.quoteMid(game, drug, f.city, true) * 0.8 * (0.5 + st[drug].quality / 200), n = Math.min(st[drug].qty, Math.floor(left / price));
         if (n <= 0) return;
-        takeStash(game, f.city, drug, n); left -= n * price; take += n * price; soldQty += n;
+        takeStash(game, f.city, drug, n); Economy.absorb(game, f.city, drug, n * 0.2); left -= n * price; take += n * price; soldQty += n;
       });
       if (take) { sold += take; Core.adjustHeat(game, f.city, 1.2); if (gain(s, 8)) add(`${s.name} is now level ${s.lvl}.`, true); }
     });

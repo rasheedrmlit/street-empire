@@ -77,39 +77,6 @@ export const CAR_KINDS = /* glsl */`
   else if (k == 7) { float f = step(fract(uTime * 1.9), .5) * step(.4, fract(uTime * 9.)); diffuseColor.rgb = vec3(0.,.02,.3); gE = vec3(.05,.15,1.) * f * 8.; }
   else { diffuseColor.rgb = vec3(.8,.7,.3); gE = vec3(1.,.82,.4) * mix(.2, 2.2, uNight); }`;
 
-// Walkers: 0 trousers, 1 jacket, 2 skin, 3 shoes. aPart fraction-free; limbs swing in the vertex shader.
-export function buildWalker(armed) {
-  const cap = (r, l, x, y, z, id) => part(new THREE.CapsuleGeometry(r, l, 3, 8).translate(x, y, z), id);
-  const g = [];
-  [-1, 1].forEach((s) => {
-    g.push(cap(0.085, 0.66, s * 0.1, 0.5, 0, 0));
-    g.push(box(0.11, 0.09, 0.27, s * 0.1, 0.06, -0.05, 3));
-    if (armed) { // both hands forward on a gun; faces -z
-      g.push(part(new THREE.CapsuleGeometry(0.06, 0.46, 3, 8).rotateX(Math.PI / 2 - 0.12).rotateY(s * 0.4).translate(s * 0.15, 1.36, -0.27), 1));
-      g.push(part(new THREE.SphereGeometry(0.055, 6, 5).translate(s * 0.045, 1.4, -0.54), 2)); return;
-    }
-    g.push(cap(0.062, 0.48, s * 0.265, 1.14, 0, 1));
-    g.push(part(new THREE.SphereGeometry(0.055, 6, 5).translate(s * 0.265, 0.8, 0), 2));
-  });
-  g.push(part(new THREE.CapsuleGeometry(0.19, 0.36, 4, 10).scale(1.08, 1, 0.68).translate(0, 1.2, 0), 1));
-  g.push(part(new THREE.SphereGeometry(0.115, 10, 8).scale(0.92, 1.15, 1).translate(0, 1.66, 0), 2));
-  g.push(part(new THREE.SphereGeometry(0.122, 10, 6, 0, 6.3, 0, 1.5).scale(0.95, 1.1, 1.05).translate(0, 1.685, 0.012), 3));
-  g.push(cyl(0.05, 0.06, 0.12, 6, 0, 1.52, 0, 2));
-  if (armed) g.push(box(0.045, 0.09, 0.5, 0, 1.44, -0.72, 3), box(0.04, 0.17, 0.06, 0, 1.36, -0.6, 3));
-  return mergeGeometries(g);
-}
-export const WALKER_KINDS = `
-  vec3 s1 = mix(vec3(.62,.42,.3), vec3(.16,.09,.06), fract(vColor.r * 13.7 + vColor.g * 5.));
-  if (k == 0) diffuseColor.rgb = vColor.bgr * .28 + .015; else if (k == 1) diffuseColor.rgb = vColor; else if (k == 2) diffuseColor.rgb = s1; else diffuseColor.rgb = vec3(.02);
-  gR = .85;`;
-export const WALKER_SWING = `
-  { float ph = uTime * 6.2 * aGait.x + aGait.y; float side = sign(position.x + 1e-4);
-    float leg = step(position.y, .98) * step(abs(position.x), .22), arm = step(.225, abs(position.x)) * step(position.y, 1.5);
-    float a = sin(ph) * side * (leg * .52 - arm * .42) * step(.01, aGait.x), py = leg > .5 ? .92 : 1.4;
-    vec2 q = vec2(transformed.y - py, transformed.z); float amt = leg + arm;
-    if (amt > .5) { transformed.y = py + q.x * cos(a) - q.y * sin(a); transformed.z = q.x * sin(a) + q.y * cos(a); }
-    transformed.y += abs(cos(ph)) * .035 * step(.01, aGait.x); }`;
-
 // Trees: 0 bark, 1 foliage
 export function buildPalm() {
   const g = [], H = 9, bend = (y) => 0.9 * (y / H) ** 2;

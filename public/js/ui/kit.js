@@ -39,10 +39,10 @@ export function toast(text, kind = '') {
 
 let closeTop = null;
 /** Show a dialog; resolves with the value of the button pressed. */
-export function ask({ title, body = '', buttons = [{ label: 'Continue', value: true }], cls = '', dismiss, wire }) {
+export function ask({ title, face = '', body = '', buttons = [{ label: 'Continue', value: true }], cls = '', dismiss, wire }) {
   return new Promise((resolve) => {
     const m = $('#modal'), before = document.activeElement;
-    m.innerHTML = `<div class="sheet ${cls}" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt" tabindex="-1">${title}</h2><div class="sheet-body">${body}</div><div class="sheet-foot">${buttons.map((b, i) => `<button class="btn ${b.cls || (i === 0 && buttons.length < 3 ? 'primary' : '')}" data-v="${i}" ${b.off ? 'disabled' : ''}><span>${b.label}</span>${b.note ? `<small>${b.note}</small>` : ''}</button>`).join('')}</div></div>`;
+    m.innerHTML = `<div class="sheet ${cls}" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt" tabindex="-1">${face}${title}</h2><div class="sheet-body">${body}</div><div class="sheet-foot">${buttons.map((b, i) => `<button class="btn ${b.cls || (i === 0 && buttons.length < 3 ? 'primary' : '')}" data-v="${i}" ${b.off ? 'disabled' : ''}><span>${b.label}</span>${b.note ? `<small>${b.note}</small>` : ''}</button>`).join('')}</div></div>`;
     m.className = 'on';
     const done = (v) => { m.className = ''; m.innerHTML = ''; m.onclick = null; closeTop = null; if (before && before.isConnected) before.focus({ preventScroll: true }); resolve(v); };
     m.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { sfx('Click'); done(buttons[+b.dataset.v].value); } else if (e.target === m && dismiss !== undefined) done(dismiss); };

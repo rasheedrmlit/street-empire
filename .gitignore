@@ -1,2 +1,4 @@
 node_modules/
 .DS_Store
+tools/characters/out/
+__pycache__/

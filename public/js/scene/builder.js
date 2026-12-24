@@ -34,10 +34,10 @@ function kit() {
   const plain = (key, props, extra) => weave(new THREE.MeshStandardMaterial(props), key, extra);
   shared = {
     facade: facadeMaterial(), avenue: roadMaterial(0), side: roadMaterial(1), highway: roadMaterial(2), pave: pavementMaterial(),
-    car: partMaterial('car', M.CAR_KINDS), walker: partMaterial('walker', M.WALKER_KINDS, { vHead: 'attribute vec2 aGait;', vMain: M.WALKER_SWING, lampGain: '1.6' }),
+    car: partMaterial('car', M.CAR_KINDS),
     tree: partMaterial('tree', M.TREE_KINDS), furniture: partMaterial('furn', M.FURNITURE_KINDS),
     metal: plain('metal', { color: 0x8b9095, roughness: 0.45, metalness: 0.7 }), matte: plain('matte', { roughness: 0.9 }),
-    cars: M.buildCars(), palm: M.buildPalm(), leaf: M.buildTree(), lamp: M.buildLamp(), signal: M.buildSignal(), walkerGeo: M.buildWalker(), armedGeo: M.buildWalker(true)
+    cars: M.buildCars(), palm: M.buildPalm(), leaf: M.buildTree(), lamp: M.buildLamp(), signal: M.buildSignal()
   };
   shared.tree.side = THREE.DoubleSide;
   return shared;
