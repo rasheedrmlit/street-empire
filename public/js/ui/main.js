@@ -1,5 +1,6 @@
 import { S, $, $$, esc, plain, money, short, plural, ic, btn, bar, sfx, toast, ask, wait, calm, modalOpen } from './kit.js';
-import { TABS, quote, maxQty } from './tabs.js';
+import { TABS, quote, maxQty, tick } from './tabs.js';
+import { face } from './faces.js';
 import { pickSquad, playBattle, battleReport, playChase, changes } from './battle.js';
 const { Core, Engine, Cartel, Ladder, Combat, Economy, World, NPCs, Story, Phone, Progression } = window;
 const TIME = ['Morning', 'Afternoon', 'Night'], app = $('#app');
@@ -42,7 +43,7 @@ async function newGame(prev) {
   await enter();
   await ask({ title: `${esc(S.game.world.currentCity)}, day 1`, body: `<p>You owe Viktor ${money(S.game.resources.debt)} and he adds interest every morning. There is no deadline, but he gets rougher while you owe him.</p><ul class="lines"><li><b>Sell.</b> Buy low, carry it, sell high. Working a corner pays best.</li><li><b>Build.</b> Hire dealers, enforcers, chemists, growers and haulers under Cartel.</li><li><b>Take ground.</b> Every district you win pays you daily and gives your people somewhere to work.</li><li><b>Climb.</b> Trade shows what it takes to reach Distributor, Wholesaler and Jefe.</li></ul>`, buttons: [{ label: 'Get to work', value: true }] });
 }
-async function enter() { S.screen = 'game'; S.tab = 'market'; S.sub = {}; S.open = null; S.city = null; document.body.className = 'playing'; shell(); draw(); syncScene({ cut: true }); musicSync(); if (S.game.battle) await afterBattle(await playBattle()); }
+async function enter() { S.screen = 'game'; S.tab = 'market'; S.sub = {}; S.open = null; S.city = null; document.body.className = 'playing'; shell(); draw(); syncScene({ cut: true }); musicSync(); if (S.game.marketCredit) { toast(`Prices were reset to a new market. ${money(S.game.marketCredit)} added for stock that lost value.`, 'gold'); delete S.game.marketCredit; Core.saveGame(S.game); } if (S.game.battle) await afterBattle(await playBattle()); }
 
 // ---- Shell and HUD ------------------------------------------------------------
 
@@ -127,10 +128,10 @@ async function phone() {
 async function meet(id) {
   const g = S.game, r = Engine.meetContact(g, id); if (!r.success) return after(r);
   draw(); let node = r.dialogueId && NPCs.getDialogue(r.contact.id, r.dialogueId), key = 'start';
-  if (r.message) await ask({ title: plain(r.contact.fullName), body: `<p>${plain(r.message)}</p>` });
+  if (r.message) await ask({ title: plain(r.contact.fullName), face: face(r.contact), body: `<p>${plain(r.message)}</p>` });
   let guard = 0;
   while (node && guard++ < 30) {
-    const ch = node.choices || [], c = await ask({ title: plain(r.contact.fullName), cls: 'story', body: `<p>${plain(node.text)}</p>`, buttons: ch.length ? ch.map((x, i) => ({ label: plain(x.text), value: i })) : [{ label: 'Leave', value: -1 }] });
+    const ch = node.choices || [], c = await ask({ title: plain(r.contact.fullName), face: face(r.contact), cls: 'story', body: `<p>${plain(node.text)}</p>`, buttons: ch.length ? ch.map((x, i) => ({ label: plain(x.text), value: i })) : [{ label: 'Leave', value: -1 }] });
     if (c < 0) break; const s = NPCs.progressDialogue(g, r.contact.id, r.dialogueId, key, c); if (!s || !s.success || !s.nextNode) break;
     key = typeof s.nextNode === 'string' ? s.nextNode : s.nextNode.id; node = typeof s.nextNode === 'object' && s.nextNode.text ? s.nextNode : NPCs.getDialogue(r.contact.id, r.dialogueId, key);
   }
@@ -180,6 +181,8 @@ async function act(name, data) {
 }
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) act(b.dataset.a, b.dataset); });
 app.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pin')) { e.preventDefault(); act('city', e.target.dataset); } });
+// The street keeps trading while you look at the board.
+setInterval(() => { if (S.game && S.screen === 'game' && S.tab === 'market' && !S.busy && !document.hidden && !modalOpen() && !S.game.battle && !S.game.gameOver) tick(S.game); }, 2600);
 app.addEventListener('input', (e) => { if (e.target.id !== 'qty' && e.target.id !== 'qtyn') return; const m = maxQty(S.game, S.open); S.qty = Math.max(0, Math.min(m, Math.floor(+e.target.value || 0))); const o = $(e.target.id === 'qty' ? '#qtyn' : '#qty'); if (o) o.value = S.qty; $('#quote').innerHTML = quote(S.game, S.open); });
 app.addEventListener('change', (e) => { const c = e.target.dataset.c; if (c === 'product') act2(Engine.setProduct(S.game, e.target.dataset.id, e.target.value)); else if (c === 'quality') { if (S.scene) S.scene.quality(e.target.value); } });
 const act2 = (r) => after(r);

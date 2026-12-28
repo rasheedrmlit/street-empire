@@ -60,6 +60,7 @@
     Cartel.prepare(game); Ladder.prepare(game);
     Progression.checkTierUnlocks(game);
     refresh(game);
+    const credit = Economy.upgradeSave(game); if (credit) game.marketCredit = credit;
     // Reloading must not reroll the market.
     Economy.generatePrices(game);
   }

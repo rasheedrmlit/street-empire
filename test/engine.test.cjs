@@ -314,3 +314,33 @@ test('every battle action is saved, so a reload cannot rewind a fight', () => {
   assert.ok(Engine.battleAct(g, 'you', 'attack', g.battle.them[0].id).success);
   assert.equal(JSON.stringify(Engine.loadGame().battle), JSON.stringify(g.battle));
 });
+
+test('prices follow supply and demand', () => {
+  const g = fresh(), city = g.world.currentCity, m = Economy.ensureMarket(g, city), run = (set) => { let sum = 0; for (let i = 0; i < 40; i++) { set(); Economy.tickMarkets(g); set(); sum += m.drift.Cocaine; } return sum / 40; };
+  const even = run(() => { m.news = []; m.flow.Cocaine = 1; m.demand.Cocaine = 1; });
+  const cut = run(() => { m.flow.Cocaine = 0.5; }), glut = run(() => { m.flow.Cocaine = 1.8; m.demand.Cocaine = 0.8; });
+  assert.ok(cut > even * 1.1, `shortage ${cut} against ${even}`); assert.ok(glut < even * 0.9, `glut ${glut} against ${even}`);
+});
+
+test('selling into a city lowers its price, and it recovers', () => {
+  const g = fresh(), city = g.world.currentCity; g.inventory.drugs = { Cocaine: 12 };
+  const before = Economy.quoteMid(g, 'Cocaine', city), s0 = Economy.getMarketState(g, 'Cocaine').supply;
+  Engine.sell(g, 'Cocaine', 12); const after = Economy.quoteMid(g, 'Cocaine', city);
+  assert.ok(after < before * 0.75); assert.ok(Economy.getMarketState(g, 'Cocaine').supply > s0);
+  for (let i = 0; i < 20; i++) Economy.tickMarkets(g);
+  assert.ok(g.market[city].pressure.Cocaine < 0.2);
+});
+
+test('live quotes stay inside the spread, so waiting never profits', () => {
+  const g = fresh(); g.character.stats.charisma = 20; let low = Infinity, high = 0;
+  for (let i = 0; i < 3000; i++) { Economy.pulse(g); low = Math.min(low, Economy.quoteBuy(g, 'Heroin', 1).total); high = Math.max(high, Economy.quoteSell(g, 'Heroin', 1).total); }
+  assert.ok(high < low);
+});
+
+test('an old market upgrades once and its owner loses nothing', () => {
+  const g = fresh(); g.inventory.drugs = { Fentanyl: 4, Heroin: 2 }; g.inventory.cost = { Fentanyl: 25000, Heroin: 5000 };
+  delete g.marketVersion; Object.values(g.market).forEach((m) => ['stock', 'demand', 'flow', 'news', 'live'].forEach((k) => delete m[k]));
+  const cash = g.resources.cash; localStorage.setItem('streetEmpire_save', JSON.stringify(g));
+  const h = Engine.loadGame(); assert.equal(h.resources.cash, cash + 4 * (25000 - Economy.DRUGS.Fentanyl.base));
+  assert.ok(Object.values(h.prices).every((p) => p > 0)); Core.saveGame(h); assert.equal(Engine.loadGame().resources.cash, h.resources.cash);
+});

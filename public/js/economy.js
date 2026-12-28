@@ -1,31 +1,35 @@
 // ============================================================
 // Street Empire - Economy
-// Per-city markets with memory: prices drift around a local mean,
-// your own trades move them, and every quote has a buy/sell spread.
+// Per-city supply and demand. Product flows in, buyers draw it down, and the
+// price clears whatever is left. Your own trades move the stock too, and
+// every quote has a buy/sell spread.
 // ============================================================
 
 (function () {
   'use strict';
 
+  // base: a balanced market. stick: how little buyers care about price (0-1).
   const DRUGS = {
-    Edibles:  { code: 'EDB', base: 200,   volatility: 0.35, category: 'soft' },
-    Weed:     { code: 'WED', base: 350,   volatility: 0.40, category: 'soft' },
-    Adderall: { code: 'ADR', base: 500,   volatility: 0.40, category: 'pharma' },
-    Shrooms:  { code: 'SHR', base: 600,   volatility: 0.50, category: 'psychedelic' },
-    Xanax:    { code: 'XAN', base: 800,   volatility: 0.45, category: 'pharma' },
-    Molly:    { code: 'MOL', base: 1200,  volatility: 0.55, category: 'party' },
-    Crack:    { code: 'CRK', base: 1500,  volatility: 0.70, category: 'hard' },
-    LSD:      { code: 'LSD', base: 1800,  volatility: 0.50, category: 'psychedelic' },
-    Lean:     { code: 'LEN', base: 2000,  volatility: 0.50, category: 'pharma' },
-    Meth:     { code: 'MTH', base: 3000,  volatility: 0.60, category: 'hard' },
-    Ketamine: { code: 'KET', base: 3500,  volatility: 0.55, category: 'psychedelic' },
-    Heroin:   { code: 'HRN', base: 5000,  volatility: 0.65, category: 'hard' },
-    Cocaine:  { code: 'COK', base: 15000, volatility: 0.60, category: 'hard' },
-    Fentanyl: { code: 'FEN', base: 25000, volatility: 0.80, category: 'hard' },
+    Edibles:  { code: 'EDB', base: 180,   volatility: 0.30, stick: 0.2,  category: 'soft' },
+    Weed:     { code: 'WED', base: 320,   volatility: 0.35, stick: 0.35, category: 'soft' },
+    Shrooms:  { code: 'SHR', base: 420,   volatility: 0.45, stick: 0.15, category: 'psychedelic' },
+    Adderall: { code: 'ADR', base: 550,   volatility: 0.40, stick: 0.45, category: 'pharma' },
+    Xanax:    { code: 'XAN', base: 650,   volatility: 0.42, stick: 0.6,  category: 'pharma' },
+    LSD:      { code: 'LSD', base: 1100,  volatility: 0.48, stick: 0.15, category: 'psychedelic' },
+    Molly:    { code: 'MOL', base: 1400,  volatility: 0.55, stick: 0.2,  category: 'party' },
+    Lean:     { code: 'LEN', base: 1800,  volatility: 0.50, stick: 0.5,  category: 'pharma' },
+    Meth:     { code: 'MTH', base: 2600,  volatility: 0.55, stick: 0.75, category: 'hard' },
+    Ketamine: { code: 'KET', base: 3300,  volatility: 0.52, stick: 0.25, category: 'psychedelic' },
+    Crack:    { code: 'CRK', base: 4600,  volatility: 0.60, stick: 0.75, category: 'hard' },
+    Fentanyl: { code: 'FEN', base: 8500,  volatility: 0.70, stick: 0.85, category: 'hard' },
+    Cocaine:  { code: 'COK', base: 15000, volatility: 0.52, stick: 0.5,  category: 'hard' },
+    Heroin:   { code: 'HRN', base: 19000, volatility: 0.58, stick: 0.85, category: 'hard' },
     // Made, never bought: only listed once you hold some.
-    Designer:   { code: 'DSG', base: 7500, volatility: 0.45, category: 'party', crafted: true },
-    'Blue Sky': { code: 'BLU', base: 9000, volatility: 0.45, category: 'hard',  crafted: true }
+    Designer:   { code: 'DSG', base: 7500, volatility: 0.45, stick: 0.2, category: 'party', crafted: true },
+    'Blue Sky': { code: 'BLU', base: 9000, volatility: 0.45, stick: 0.7, category: 'hard',  crafted: true }
   };
+  // What saves from before the supply and demand market were priced at.
+  const OLD_BASE = { Edibles: 200, Weed: 350, Adderall: 500, Shrooms: 600, Xanax: 800, Molly: 1200, Crack: 1500, LSD: 1800, Lean: 2000, Meth: 3000, Ketamine: 3500, Heroin: 5000, Cocaine: 15000, Fentanyl: 25000 };
   const DRUG_NAMES = Object.keys(DRUGS);
 
   // Local cost structure by city economy and product category.
@@ -143,29 +147,132 @@
 
   function ensureMarket(game, city) {
     game.market ||= {};
-    if (!game.market[city]) {
-      const m = { drift: {}, pressure: {}, history: {} };
+    const old = game.market[city], m = old || { drift: {}, pressure: {}, history: {} };
+    if (!m.stock) {
+      // stock, demand and flow are all relative to a normal day here, where 1 is normal.
+      Object.assign(m, { stock: {}, demand: {}, flow: {}, news: [], live: {} });
       DRUG_NAMES.forEach((d) => {
-        m.drift[d] = 1 + rand(-0.4, 0.4) * DRUGS[d].volatility;
-        m.pressure[d] = 0;
-        m.history[d] = [];
+        const v = DRUGS[d].volatility;
+        m.stock[d] = 1 + rand(-0.45, 0.45) * v; m.demand[d] = 1 + rand(-0.3, 0.3) * v; m.flow[d] = 1 + rand(-0.3, 0.3) * v;
+        m.drift[d] = clear(d, m.demand[d], m.stock[d]); m.pressure[d] ||= 0; m.history[d] = [];
       });
       game.market[city] = m;
       // Seed a short believable history so charts are never empty.
-      for (let i = 0; i < 9; i++) { stepDrift(m); DRUG_NAMES.forEach((d) => m.history[d].push(Math.round(quoteMid(game, d, city, true)))); }
+      for (let i = 0; i < 9; i++) { stepMarket(game, city, m, true); DRUG_NAMES.forEach((d) => m.history[d].push(Math.round(quoteMid(game, d, city, true)))); }
     }
-    return game.market[city];
+    return m;
   }
 
-  /** Mean-reverting walk: yesterday's price matters, extremes fade. */
-  function stepDrift(m) {
+  /** The price, relative to normal, at which this much demand meets this much stock. */
+  function clear(drug, demand, stock) {
+    const d = DRUGS[drug], bite = 0.45 + d.stick * 0.3; // the hooked pay whatever it costs
+    return clamp(Math.pow(demand, 0.75) / Math.pow(Math.max(0.05, stock), bite), 1 - d.volatility * 0.9, 1 + d.volatility * 1.5);
+  }
+
+  /** Who is out buying: time of day, the weekend, the weather. */
+  function season(game, city, category) {
+    const { period, day } = game.world, weekend = (day - 1) % 7 >= 4;
+    let x = { party: [0.8, 0.95, 1.22], psychedelic: [0.85, 0.98, 1.16], soft: [0.92, 1.02, 1.05], pharma: [1.08, 1, 0.94], hard: [0.95, 1, 1.05] }[category][period] || 1;
+    if (weekend) x *= { party: 1.16, psychedelic: 1.12, soft: 1.05, pharma: 0.94, hard: 1.02 }[category];
+    if (city === game.world.currentCity && window.Engine && /rain|storm/.test(window.Engine.getWeather(game))) x *= 0.92;
+    return x;
+  }
+
+  const only = (cat) => (d) => DRUGS[d].category === cat && !DRUGS[d].crafted;
+  // s multiplies what comes in, q multiplies who is buying.
+  const NEWS = [
+    { s: 0.3, pick: (d) => ['Cocaine', 'Heroin', 'Fentanyl'].includes(d), text: (d) => `Customs pulled a container of ${d} at the port` },
+    { s: 0.35, pick: (d) => ['Meth', 'Crack', 'Molly', 'Ketamine', 'LSD'].includes(d), text: (d) => `A ${d} lab was raided` },
+    { s: 0.4, pick: only('pharma'), text: (d) => `Pharmacies are being audited over missing ${d}` },
+    { s: 0.4, pick: (d) => ['Weed', 'Shrooms', 'Edibles'].includes(d), text: (d) => `Mold ruined a big ${d} order` },
+    { s: 1.9, pick: (d) => ['Weed', 'Shrooms'].includes(d), text: (d) => `The ${d} harvest came in` },
+    { s: 2, pick: (d) => ['Cocaine', 'Heroin', 'Meth', 'Fentanyl', 'Lean', 'Xanax'].includes(d), text: (d) => `A shipment of ${d} landed overnight` },
+    { s: 1.8, pick: (d) => ['Molly', 'Ketamine', 'LSD', 'Crack', 'Adderall', 'Edibles'].includes(d), text: (d) => `A new crew is dumping cheap ${d}` },
+    { q: 1.55, cat: 'party', text: () => 'A festival has the clubs packed' },
+    { q: 1.5, cat: 'psychedelic', text: () => 'A festival crowd is in town' },
+    { q: 1.6, pick: (d) => d === 'Adderall', text: () => 'It is finals week' },
+    { q: 1.35, cat: 'hard', text: () => 'Payday money is out on the street' },
+    { q: 0.5, pick: (d) => ['Heroin', 'Fentanyl', 'Meth', 'Molly', 'Xanax'].includes(d), text: (d) => `A bad batch of ${d} scared buyers off` },
+    { q: 0.7, cat: 'hard', text: () => 'Police sweeps are keeping buyers indoors' }
+  ];
+  function rollNews(m, odds) {
+    m.news.forEach((n) => { n.left--; }); m.news = m.news.filter((n) => n.left > 0);
+    if (m.news.length >= 3 || Math.random() > odds) return;
+    const n = NEWS[randInt(0, NEWS.length - 1)], pool = DRUG_NAMES.filter(n.cat ? only(n.cat) : n.pick), drug = pool[randInt(0, pool.length - 1)], drugs = n.cat ? pool : [drug];
+    if (m.news.some((x) => x.drugs.some((d) => drugs.includes(d)))) return;
+    m.news.push({ drugs, s: n.s || 1, q: n.q || 1, left: randInt(4, 9), text: n.text(drug) });
+  }
+
+  /** Today's buying and selling for one product, before the price reacts. */
+  function forces(game, city, m, drug) {
+    const d = DRUGS[drug], p = m.drift[drug]; let s = m.flow[drug], q = m.demand[drug] * season(game, city, d.category);
+    m.news.forEach((n) => { if (n.drugs.includes(drug)) { s *= n.s; q *= n.q; } });
+    // High prices pull product in and push casual buyers out.
+    return { want: q, sold: q * Math.pow(p, -(1.1 - d.stick)), inflow: s * Math.pow(p, 0.55) };
+  }
+
+  /** One period of trade: product lands, buyers draw it down, the price clears. */
+  function stepMarket(game, city, m, quiet) {
+    rollNews(m, quiet ? 0 : city === game.world.currentCity ? 0.13 : 0.07);
     DRUG_NAMES.forEach((d) => {
-      const v = DRUGS[d].volatility;
-      let x = m.drift[d];
-      x += 0.18 * (1 - x) + rand(-1, 1) * v * 0.22;
-      if (Math.random() < 0.025) x *= Math.random() < 0.5 ? 0.65 : 1.45; // local shock
-      m.drift[d] = clamp(x, 1 - v * 0.85, 1 + v * 1.15);
+      const v = DRUGS[d].volatility, walk = (x) => clamp(x + 0.1 * (1 - x) + rand(-1, 1) * v * 0.17, 0.45, 1.8);
+      m.demand[d] = walk(m.demand[d]); m.flow[d] = walk(m.flow[d]);
+      const f = forces(game, city, m, d);
+      m.stock[d] = clamp(m.stock[d] + 0.34 * (f.inflow - f.sold), 0.2, 3);
+      m.drift[d] += 0.7 * (clear(d, f.want, m.stock[d]) - m.drift[d]);
     });
+  }
+
+  /** Haulers chase margins: stock leaves cheap cities for dear ones. */
+  function nationalTrade(game) {
+    const l = Object.values(game.market); if (l.length < 2) return;
+    DRUG_NAMES.forEach((d) => {
+      const mean = l.reduce((s, m) => s + Math.log(m.drift[d]), 0) / l.length;
+      l.forEach((m) => { m.stock[d] = clamp(m.stock[d] * (1 + 0.12 * (Math.log(m.drift[d]) - mean)), 0.2, 3); });
+    });
+  }
+
+  /** What a trader would say about this market right now. */
+  function getMarketState(game, drug, city = game.world.currentCity) {
+    const m = ensureMarket(game, city), f = forces(game, city, m, drug), bite = 0.45 + DRUGS[drug].stick * 0.3;
+    const mine = Math.exp((unitImpact(game, drug, city) * m.pressure[drug]) / bite); // stock you added or took
+    const supply = clamp(m.stock[drug] * mine, 0.05, 4), demand = f.want, tight = demand / supply, news = m.news.find((n) => n.drugs.includes(drug));
+    const level = tight > 1.6 ? 'short' : tight > 1.2 ? 'tight' : tight < 0.6 ? 'flooded' : tight < 0.82 ? 'loose' : 'even', net = f.inflow - f.sold, day = (game.world.day - 1) % 7;
+    const cat = DRUGS[drug].category, party = cat === 'party' || cat === 'psychedelic';
+    const why = news ? news.text : mine > 1.15 ? 'You have been selling a lot here' : mine < 0.87 ? 'You have been buying it up' : party && day >= 4 ? 'Weekend crowds are out' : party && game.world.period === 2 ? 'The clubs are open' : level === 'short' || level === 'tight' ? (demand > 1.15 ? 'More buyers than usual' : 'Less is coming in than usual') : level === 'loose' || level === 'flooded' ? (demand < 0.87 ? 'Fewer buyers than usual' : 'More is coming in than usual') : 'Buyers and sellers are about even';
+    return { supply, demand, level, why, next: net > 0.12 ? -1 : net < -0.12 ? 1 : 0, news: !!news };
+  }
+
+  /** Product changing hands outside your own trades still counts. */
+  function absorb(game, city, drug, units) { ensureMarket(game, city).pressure[drug] += units; }
+
+  /**
+   * A few seconds of street trade while you look at the board. Quotes shift by
+   * at most 1.2%, always less than the spread, so waiting never beats trading.
+   */
+  function pulse(game) {
+    const city = game.world.currentCity, m = ensureMarket(game, city), live = m.live ||= {}, out = [];
+    DRUG_NAMES.forEach((d) => {
+      const lean = getMarketState(game, d).next * 0.0045, x = live[d] || 0;
+      live[d] = clamp(x + 0.22 * (lean - x) + rand(-1, 1) * 0.0032, -0.012, 0.012);
+      const was = game.prices[d]; game.prices[d] = Math.round(quoteMid(game, d, city));
+      if (!DRUGS[d].crafted) out.push({ drug: d, price: game.prices[d], change: (game.prices[d] - was) / was });
+    });
+    const t = out[randInt(0, out.length - 1)], buy = Math.random() < clamp(0.5 + (getMarketState(game, t.drug).demand - getMarketState(game, t.drug).supply) * 0.4, 0.15, 0.85);
+    return { drug: t.drug, buy, qty: Math.max(1, Math.round(rand(2, 40) * Math.pow(300 / DRUGS[t.drug].base, 0.5))), price: t.price, moves: out };
+  }
+
+  /** Bring a save from before this market up to date without costing its owner money. */
+  function upgradeSave(game) {
+    if (game.marketVersion === 2) return 0;
+    game.marketVersion = 2; if (!game.market) return 0; // a new game
+    let owed = 0;
+    const fix = (drug, qty, cost) => { const k = OLD_BASE[drug] ? DRUGS[drug].base / OLD_BASE[drug] : 1; if (k < 1) owed += (OLD_BASE[drug] - DRUGS[drug].base) * qty; return (cost || 0) * k; };
+    const inv = game.inventory; Object.keys(inv.drugs).forEach((d) => { if (DRUGS[d] && inv.cost) inv.cost[d] = fix(d, inv.drugs[d], inv.cost[d]); });
+    Object.values((game.cartel && game.cartel.stash) || {}).forEach((st) => Object.keys(st).forEach((d) => { if (DRUGS[d] && st[d] && st[d].qty) st[d].cost = fix(d, st[d].qty, st[d].cost); }));
+    Object.values(game.safeHouses || {}).forEach((h) => Object.keys((h && h.drugs) || {}).forEach((d) => { if (DRUGS[d]) { const c = fix(d, h.drugs[d], h.meta && h.meta[d] && h.meta[d].cost); if (h.meta && h.meta[d]) h.meta[d].cost = c; } }));
+    game.resources.cash += Math.round(owed); game.intel = {};
+    return Math.round(owed);
   }
 
   function locationFactor(game, category) {
@@ -181,18 +288,13 @@
     const cityObj = window.World.getCityByName(city);
     const eco = Math.pow((CITY_ECONOMY_MODS[cityObj && cityObj.economy] || {})[d.category] || 1, 0.75);
     const heat = 1 + (game.heat.cities[city] || 0) * 0.003;
-    const growth = 1 + (game.world.day - 1) * 0.006;
-    const p = game.world.period;
-    let time = 1;
-    if (p === 2 && (d.category === 'party' || d.category === 'psychedelic')) time = 1.15;
-    if (p === 0 && d.category === 'soft') time = 0.93;
     const here = !plain && city === game.world.currentCity;
     const ev = game.marketEvent;
     const event = ev && ev.city === city ? ev.multiplier : 1;
     const rivals = !plain && window.NPCs ? 0.5 + window.NPCs.getRivalPriceEffect(game, city) / 2 : 1;
     const pressure = Math.exp(-unitImpact(game, drug, city) * m.pressure[drug]);
-    return Math.max(1, d.base * eco * m.drift[drug] * heat * growth * time * event * rivals * pressure *
-      (here ? locationFactor(game, d.category) : 1));
+    return Math.max(1, d.base * eco * m.drift[drug] * heat * event * rivals * pressure *
+      (here ? locationFactor(game, d.category) * (1 + ((m.live && m.live[drug]) || 0)) : 1));
   }
 
   /** Half-spread: what the street takes on each side. Charisma narrows it. */
@@ -256,9 +358,11 @@
   function tickMarkets(game) {
     if (game.marketEvent && --game.marketEvent.periods <= 0) game.marketEvent = null;
     if (game.buyDeal && --game.buyDeal.periods <= 0) game.buyDeal = null;
-    Object.keys(game.market || {}).forEach((city) => {
-      const m = game.market[city];
-      stepDrift(m);
+    window.World.CITIES.forEach((c) => ensureMarket(game, c.name)); // the whole country trades
+    nationalTrade(game);
+    Object.keys(game.market).forEach((city) => {
+      const m = game.market[city]; m.live = {};
+      stepMarket(game, city, m);
       DRUG_NAMES.forEach((d) => {
         m.pressure[d] *= 0.8;
         m.history[d].push(Math.round(quoteMid(game, d, city, true)));
@@ -363,7 +467,7 @@
       return fail(`${s.name} came up short. Try again or come back tomorrow.`);
     }
     game.resources.cash -= total;
-    addDrugs(game, drug, qty, total / qty);
+    addDrugs(game, drug, qty, total / qty); absorb(game, game.world.currentCity, drug, -qty * 0.3);
     st.spent += total;
     st.relationship = Math.min(100, st.relationship + 2 + Math.min(6, total / 8000));
     game.stats.totalBought += qty;
@@ -566,7 +670,7 @@
 
   window.Economy = {
     DRUGS, DRUG_NAMES, SUPPLIERS, RECIPES, MAX_DEBT,
-    generatePrices, tickMarkets, ensureMarket, getPriceTrend, quoteBuy, quoteSell, quoteMid, maxAffordable, freeSpace,
+    generatePrices, tickMarkets, ensureMarket, getPriceTrend, getMarketState, absorb, pulse, upgradeSave, quoteBuy, quoteSell, quoteMid, maxAffordable, freeSpace,
     addDrugs, removeDrugs, getQty, getQuality, getAvgCost, getInventoryCount,
     buyDrug, sellDrug,
     getAvailableSuppliers, supplierPrice, buyFromSupplier,

@@ -14,13 +14,13 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // eye, look, field of view, drift (how far the camera breathes)
 const VIEWS = {
   title: { eye: V(-1, 21, 74), look: V(0, 27, -200), fov: 46, sway: [7, 2.5, 5] },
-  street: { eye: V(7.8, 3.4, 26), look: V(-3.6, 6.8, -60), fov: 52, sway: [0.7, 0.35, 1.2] },
+  street: { eye: V(11.3, 2.15, 27), look: V(1.5, 5.4, -60), fov: 50, sway: [0.5, 0.2, 1] },
   aerial: { eye: V(58, 96, 120), look: V(-10, 34, -260), fov: 46, sway: [14, 3, 8] },
-  club: { eye: V(1.6, 2.5, 12.5), look: V(-17, 4.1, -3.6), fov: 48, sway: [0.5, 0.2, 0.8] },
+  club: { eye: V(-7.6, 1.9, 6.4), look: V(-17, 2.9, -4.6), fov: 52, sway: [0.5, 0.2, 0.8] },
   docks: { eye: V(DOCK_X + 2.4, 2.9, 26), look: V(DOCK_X - 1, 9.5, -70), fov: 54, sway: [0.8, 0.3, 1] },
   house: { eye: V(HOUSE_X + 3.1, 2.7, 27), look: V(HOUSE_X - 8.5, 3.1, -16), fov: 50, sway: [0.5, 0.25, 0.9] },
-  confront: { eye: V(1.2, 1.35, 12), look: V(-0.6, 2.0, -10), fov: 44, sway: [0.35, 0.1, 0.4] },
-  battle: { eye: V(4.2, 5, 14.2), look: V(-0.3, 0.9, -5), fov: 44, sway: [0.5, 0.12, 0.4] },
+  confront: { eye: V(0.9, 1.5, 2.6), look: V(0.1, 1.35, -10), fov: 42, sway: [0.35, 0.1, 0.4] },
+  battle: { eye: V(3.4, 3.25, 10.6), look: V(-0.5, 0.75, -5), fov: 52, sway: [0.5, 0.12, 0.4] },
   highway: { eye: V(HIGHWAY_X + 1.8, 3.4, 9.5), look: V(HIGHWAY_X + 1.8, 2.5, -24), fov: 58, sway: [0.25, 0.1, 0.2] }
 };
 const TIERS = [
@@ -64,7 +64,7 @@ class CityScene {
 
   // ---- Quality -----------------------------------------------------------
   setTier(i) {
-    this.tier = TIERS[i]; this.tierIndex = i; const t = this.tier, r = this.renderer;
+    this.tier = TIERS[i]; this.tierIndex = i; if (this.street) this.street.crowd.near = i ? 15 : 8; const t = this.tier, r = this.renderer;
     if (t.shadow) { this.sun.shadow.mapSize.set(t.shadow, t.shadow); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
     this.sun.castShadow = !!t.shadow; U.uMirrorOn.value = t.mirror ? 1 : 0;
     if (this.composer) { this.composer.dispose(); this.composer = null; }
@@ -139,8 +139,8 @@ class CityScene {
   stage(kind, police) {
     const s = this.street; s.props = []; s.figures = null; this.flashing = false; if (!kind) return;
     if (kind === 'battle') { const cops = police; s.props = cops ? [{ k: 'police', x: -5.2, z: -11, ry: 2.3, c: 0xe6e8ea }, { k: 'police', x: 1, z: -12.4, ry: 1.7, c: 0xe6e8ea }, { k: 'police', x: 6.4, z: -10.6, ry: -2.4, c: 0xe6e8ea }] : [{ k: 'suv', x: -5, z: -11, ry: 1.9, c: 0x0c0d0f }, { k: 'sedan', x: 1.4, z: -12, ry: 1.42, c: 0x5c5347 }, { k: 'van', x: 7, z: -10.4, ry: 2.6, c: 0x2f3437 }]; this.flashing = cops; return; }
-    if (kind === 'police') { s.props = [{ k: 'police', x: -3.6, z: -8, ry: 2.3, c: 0xe6e8ea }, { k: 'police', x: 3.8, z: -10, ry: -2.5, c: 0xe6e8ea }]; s.figures = [{ x: -1, z: -4.6, ry: Math.PI + 0.15, c: 0x10182c, s: 1.04 }, { x: 1.3, z: -5.4, ry: Math.PI - 0.2, c: 0x10182c, s: 1.03 }]; this.flashing = true; }
-    else { s.props = [{ k: 'suv', x: 0.8, z: -9.5, ry: 2.75, c: 0x08090a }]; s.figures = [{ x: -1.5, z: -4.2, ry: Math.PI + 0.2, c: 0x1a1a1d, s: 1.05 }, { x: 0.2, z: -5, ry: Math.PI, c: 0x3a1216, s: 1.02 }, { x: 2.4, z: -5.6, ry: Math.PI - 0.35, c: 0x23272d, s: 1.07 }]; }
+    if (kind === 'police') { s.props = [{ k: 'police', x: -3.6, z: -8, ry: 2.3, c: 0xe6e8ea }, { k: 'police', x: 3.8, z: -10, ry: -2.5, c: 0xe6e8ea }]; s.figures = [{ x: -1, z: -4.6, ry: Math.PI + 0.15, k: 'cop', clip: 'stand' }, { x: 1.3, z: -5.4, ry: Math.PI - 0.2, k: 'copf', clip: 'cross' }]; this.flashing = true; }
+    else { s.props = [{ k: 'suv', x: 0.8, z: -9.5, ry: 2.75, c: 0x08090a }]; s.figures = [{ x: -1.5, z: -4.2, ry: Math.PI + 0.2, k: 'leather', clip: 'cross', s: 1.04 }, { x: 0.2, z: -5, ry: Math.PI, k: 'suit', clip: 'talk' }, { x: 2.4, z: -5.6, ry: Math.PI - 0.35, k: 'tank', clip: 'stand', s: 1.04 }]; }
   }
 
   /** Drive out on the highway, load the next city behind the scenes, arrive. */
@@ -264,7 +264,7 @@ class CityScene {
     const road = this.highway.root.visible;
     if (this.chasing) this.updateChase(dt); else if (road) this.updateDrive(dt);
     if (road) { U.uScroll.value = this.scroll; this.highway.update(this.scroll); this.rain.material.uniforms.uDrive.value = this.speed; } else { this.rain.material.uniforms.uDrive.value = 0; }
-    this.street.group.visible = !road; if (!road) this.street.update(dt, this.fleet); this.fleet.end(); this.fight.update(dt);
+    this.street.group.visible = !road; this.street.eye = this.camera.position; if (!road) this.street.update(dt, this.fleet); this.fleet.end(); this.fight.update(dt);
     this.heli.g.visible = this.heli.beam.visible = this.heli.on && !road; if (!road) this.heli.update(t);
     if (this.root && this.root.userData.wheel) this.root.userData.wheel.rotation.z = t * 0.06;
     const on = this.flashing || this.chasing, k = (t * 1.9) % 1; if (this.flashing) { this.flash[0].position.set(-3, 2.6, -7); this.flash[1].position.set(3.4, 2.6, -8.6); }

@@ -57,7 +57,7 @@
     const n = Math.min(cornerCap(game, drug), Economy.getQty(game, drug));
     if (!n) return fail(`You aren't carrying ${drug}.`);
     const unit = cornerPrice(game, drug), cost = Economy.getAvgCost(game, drug), total = unit * n, city = game.world.currentCity;
-    Economy.removeDrugs(game, drug, n); game.resources.cash += total; game.stats.totalSold += n; game.stats.profitMade += total - cost * n;
+    Economy.removeDrugs(game, drug, n); Economy.absorb(game, city, drug, n * 0.5); game.resources.cash += total; game.stats.totalSold += n; game.stats.profitMade += total - cost * n;
     prepare(game).trade.street += total; Core.adjustHeat(game, city, 2.5);
     const r = { success: true, qty: n, revenue: total, profit: total - cost * n, message: `Sold ${n} ${drug} hand to hand for ${money(total)}.`, events: [] };
     const heat = game.heat.cities[city] || 0, mine = Cartel.districts(game, city)[0].owner === 'player';
@@ -92,7 +92,7 @@
     const unit = dealerPrice(game, drug), n = Math.min(Math.floor(qty), Economy.getQty(game, drug), Math.max(1, Math.floor(creditLine(a) / unit)));
     if (!(n > 0)) return fail(`You aren't carrying ${drug}.`);
     const cost = Economy.getAvgCost(game, drug) * n;
-    Economy.removeDrugs(game, drug, n);
+    Economy.removeDrugs(game, drug, n); Economy.absorb(game, a.city, drug, n * 0.4);
     a.owes = unit * n; a.cost = cost; a.due = game.world.day + randInt(1, 2); a.held = `${n} ${drug}`; a.short = 0;
     return { success: true, message: `${a.name} took ${n} ${drug}. ${money(a.owes)} due day ${a.due}.` };
   }
@@ -136,7 +136,7 @@
     if (!Cartel.stashCap(game, l.city)) return fail(`You need ground in ${l.city} to take delivery.`);
     if (room < l.qty) return fail(`The ${l.city} stash has room for ${room}.`);
     if (game.resources.cash < total) return fail(`You need ${money(total)}.`);
-    game.resources.cash -= total; Cartel.addStash(game, l.city, l.drug, l.qty, l.quality, l.unit);
+    game.resources.cash -= total; Cartel.addStash(game, l.city, l.drug, l.qty, l.quality, l.unit); Economy.absorb(game, l.city, l.drug, -l.qty * 0.15);
     buy.splice(buy.indexOf(l), 1); game.stats.totalBought += l.qty; prepare(game).trade.bulk += total; Core.adjustHeat(game, l.city, 4);
     return { success: true, message: `${l.qty} ${l.drug} landed in the ${l.city} stash for ${money(total)}.` };
   }
