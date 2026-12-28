@@ -40,7 +40,7 @@ Touch controls appear on phones and tablets.
 
 - `public/meridian/js/` holds the game rules with no graphics code: ballistics, layout, mission, soldiers, `sim.js`. They also run in Node.
 - `public/meridian/js/view/` draws them with Three.js. `audio.js` synthesises every sound, and `textures.js` paints every surface at load time.
-- `node tools/characters/soldier.cjs` rebuilds `soldier.bin` from the Street Empire character pack.
+- `node tools/characters/soldier.cjs swat public/meridian/soldier.json` rebuilds `soldier.json` from the Street Empire character pack.
 - `tools/meridian-site.sh <folder>` collects a copy for any static host.
 - `npm test` includes trajectories checked against py-ballisticcalc, and a bot that finishes the mission.
 - Add `#debug` to the address to expose the running game as `__game` in the console.

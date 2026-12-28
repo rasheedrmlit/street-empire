@@ -6,13 +6,12 @@ import { gunModel } from './weapons.js';
 export const CAMO = { us: [0x6d6a4a, 0x4c5232, 0x3a3224, 0x8b8163], kar: [0x57594f, 0x34383a, 0x23272a, 0x74766c] };
 const GEAR = { us: 0x4e4a34, kar: 0x23271f };
 export async function loadBody(url) {
-  const { MeshoptDecoder: D } = await import('three/addons/libs/meshopt_decoder.module.js'); await D.ready; const r = await fetch(url); if (!r.ok) throw new Error('Soldier model ' + r.status);
-  const b = await r.arrayBuffer(), L = new Uint32Array(b, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, L))), base = 4 + L, body = new Body(h.bones, h.joints);
+  const r = await fetch(url); if (!r.ok) throw new Error('Soldier model ' + r.status); const h = await r.json(), body = new Body(h.bones, h.joints), bytes = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
   const lods = h.lods.map((l) => {
-    const v = new Uint8Array(l.n * 24), x = new Uint8Array(l.i * 4); D.decodeVertexBuffer(v, l.n, 24, new Uint8Array(b, base + l.v[0], l.v[1])); D.decodeIndexBuffer(x, l.i, 4, new Uint8Array(b, base + l.x[0], l.x[1]));
+    const v = bytes(l.v), x = bytes(l.x), index = l.n < 65536 ? new Uint16Array(x.buffer) : new Uint32Array(x.buffer);
     const s = new Int16Array(v.buffer), n8 = new Int8Array(v.buffer), g = new THREE.BufferGeometry(), P = new Float32Array(l.n * 3), N = new Float32Array(l.n * 3), M = new Float32Array(l.n), u = (o) => { const a = new Uint8Array(l.n * 4); for (let i = 0; i < l.n; i++) for (let j = 0; j < 4; j++) a[i * 4 + j] = v[i * 24 + o + j]; return a; };
     for (let i = 0; i < l.n; i++) { for (let j = 0; j < 3; j++) { P[i * 3 + j] = s[i * 12 + j] / 15000; N[i * 3 + j] = n8[i * 24 + 8 + j] / 127; } M[i] = s[i * 12 + 3]; }
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(x.buffer), 1)); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aMat', new THREE.BufferAttribute(M, 1)); g.setAttribute('skinIndex', new THREE.BufferAttribute(u(12), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(u(16), 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(u(20), 4, true)); return g;
+    g.setIndex(new THREE.BufferAttribute(index, 1)); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aMat', new THREE.BufferAttribute(M, 1)); g.setAttribute('skinIndex', new THREE.BufferAttribute(u(12), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(u(16), 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(u(20), 4, true)); return g;
   });
   return { body, lods, arms: armsOnly(lods[0], h.bones) };
 }
