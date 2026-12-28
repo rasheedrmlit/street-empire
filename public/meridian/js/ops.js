@@ -68,9 +68,33 @@ function rail() {
   b.forEach((q, i) => { q.id = i; }); return b;
 }
 
+// ---- Orsk Pass, a mountain village after sunrise --------------------------------
+function pass() {
+  const L = 220, H = 40, b = [], bag = (x, z, sx, sz) => box(b, x, z, 0, sx, sz, 1.15, 'bag'), barrier = (x, z, sx, sz) => box(b, x, z, 0, sx, sz, 1.1, 'concrete', 'barrier');
+  const rock = (x, z, sx, sz, sy) => box(b, x, z, 0, sx, sz, sy, 'concrete', 'rock'), logs = (x, z, sx, sz) => box(b, x, z, 0, sx, sz, 1.3, 'wood', 'logs'), pine = (x, z) => box(b, x, z, 0, .5, .5, 6, 'wood', 'pine'), fence = (x, z, sx, sz) => box(b, x, z, 0, sx, sz, 1.05, 'wood', 'fence'), crate = (x, z, y = 0) => box(b, x, z, y, 1, 1, 1, 'wood', 'crate', { loose: true });
+  const cabin = (x, z, w, d) => building(b, x, z, w, d, 2.9, .14, 'wood', { look: 'log', roof: 'gable' });
+  box(b, L / 2, 0, -2, L + 60, H * 2, 2, 'earth', 'ground');
+  for (const z of [-H, H]) box(b, L / 2, z, 0, L, 1, 1.9, 'earth', 'drift'); for (const x of [0, L]) { box(b, x, -21.5, 0, 1, 37, 1.9, 'earth', 'drift'); box(b, x, 21.5, 0, 1, 37, 1.9, 'earth', 'drift'); box(b, x, 0, 0, .4, 6, 12, 'steel', 'none'); }
+  // Forest road and the roadblock
+  rock(12, 0, 3.4, 9, 2.7); rock(20, 13, 5, 3.6, 2.2); rock(24, -11, 4, 3, 1.3); logs(30, 7, 5, 1.8); rock(34, -5, 3, 2.4, 1.2); rock(36, 19, 4, 5, 2.4); logs(33, -20, 1.8, 5);
+  bag(45, -5.5, .7, 5); bag(45, 5.5, .7, 5); barrier(47, -13, .6, 4); cabin(54, 13, 8, 7); box(b, 56, -8, 0, 4.6, 2, 1.45, 'steel', 'car'); ammo(b, 59.4, 9); crate(50, 9.4); crate(50.1, 8.3);
+  // Crash site, with a barn across the road
+  box(b, 80.8, -20, 0, 8.8, 2.6, 2.4, 'steel', 'crashed'); box(b, 73.2, -20, 0, 6.4, 1, 1.9, 'steel', 'none'); rock(68, -11, 3, 3, 1.3); rock(90, -14, 3.4, 3, 1.3); logs(84, -9, 5, 1.6); rock(66, -28, 5, 4, 2.4); rock(92, -30, 6, 4, 2.6);
+  building(b, 80, 21, 13, 10, 4, .14, 'wood', { look: 'log', roof: 'gable' }); fence(80, 12, 14, .2); crate(76, 21); crate(77.1, 21.2); crate(76.4, 21, 1); logs(92, 9, 1.6, 5);
+  // Frozen river and the low bridge
+  barrier(103, -4, 12, .5); barrier(103, 4, 12, .5); rock(100, -22, 4, 4, 1.4); rock(107, 24, 4, 4, 1.5); rock(98, 15, 3, 3, 1.2);
+  // Village street
+  cabin(119, -14, 9, 8); cabin(119, 14, 9, 8); cabin(137, 21, 10, 8); cabin(155, 14, 9, 8); building(b, 145, -21, 14, 10, 3.6, .3, 'concrete', { roof: 'gable' }); cabin(165, -13, 8, 7);
+  bag(127, 5, .7, 4); bag(129, -6, .7, 4); logs(137, 7, 5, 1.6); barrier(138, -6.5, 5, .6); barrier(150, 6.2, 5, .6); bag(153, -9, 5, .7); fence(128, 26, .2, 10); fence(146, 28, 8, .2); rock(131, -30, 5, 4, 2); ammo(b, 131.5, -11); ammo(b, 146, 10.2); ammo(b, 157, -20); crate(126, -20); crate(126, -21.1); crate(126, -20.5, 1); crate(141, 13); box(b, 143, 4.4, 0, 2, 2, 1.2, 'concrete', 'well');
+  // Landing meadow
+  rock(178, -12, 5, 3, 1.35); rock(186, -20, 2.4, 5, 1.3); logs(197, -13, 5, 1.6); logs(189, -31, 1.6, 5); rock(205, -16, 3, 3, 1.3); rock(176, 14, 5, 4, 2.2); rock(196, 12, 4, 4, 1.4); logs(210, 6, 1.6, 5); rock(208, 27, 5, 5, 2.6); rock(172, -31, 4, 4, 2.2); fence(182, 25, 12, .2); ammo(b, 192.5, -15);
+  for (const [x, z] of [[8, -14], [14, -25], [19, -31], [27, -28], [28, 24], [17, 28], [9, 20], [39, -30], [42, 28], [31, 33], [48, -24], [57, -29], [62, 18], [64, 31], [61, -18], [70, 33], [95, 27], [96, -10], [88, -35], [76, -34], [112, -30], [114, 32], [150, -34], [160, 30], [171, 24], [180, 33], [190, 21], [202, 34], [214, 18], [214, -34], [170, -22], [182, -36], [196, -37], [213, -10]]) pine(x, z);
+  b.forEach((q, i) => { q.id = i; }); return b;
+}
+
 export const OPS = {
   port: {
-    id: 'port', name: 'Harbor Light', place: 'Port of Dravnik, 17:40', brief: 'Take the checkpoint, destroy the radar, and get your team to the quay.', length: 180, half: 40, build: port, sky: 'dusk', par: 210,
+    id: 'port', name: 'Harbor Light', place: 'Port of Dravnik, 17:40', brief: 'Take the checkpoint, destroy the radar, and get your team to the quay.', length: 180, half: 40, build: port, sky: 'dusk', par: 210, view: { from: [35.5, 1.75, -1.6], to: [62, 2.6, 5.5], fires: [[146, .5, 47, 2.2, 2.2], [30, .8, -9.5, 2, .5]] },
     start: { x: 6, z: 0 }, loadout: ['m4', 'm249', 'm110', 'm17'], ride: 'helicopter', sight: 1,
     hello: ['Anvil', 'Ranger element, you are clear to move. Checkpoint first.'],
     groups: { gate: { until: 0, list: [[49, -6, 'ak12'], [49, 7, 'ak12'], [62, -3, 'pkp'], [59, 19, 'ak12']] }, yard: { until: 1, list: [[80, -9, 'ak12'], [82, 14, 'ak12'], [109, 2, 'pkp'], [107, 21, 'ak12'], [120, -5, 'ak12'], [127, 14, 'svd'], [95, -14, 'ak12']] } },
@@ -79,13 +103,13 @@ export const OPS = {
       { id: 'plant', kind: 'use', start: { x: 58, z: 3 }, at: { x: 115, y: 3.4, z: 10 }, r: 4.5, seconds: 4, goal: 'Plant a charge on the radar', prompt: 'plant the charge', lost: 'The radar is still running.', say: ['Cole', 'Checkpoint clear. Radar is through the container yard.'] },
       { id: 'defend', kind: 'hold', start: { x: 110, z: 10 }, at: { x: 115, y: 3.4, z: 10 }, seconds: 90, goal: 'Hold until the charge blows', warn: 'Get clear of the radar', lost: 'The charge was cut before it could blow.', say: ['Anvil', 'Good arm on the charge. Hold ninety seconds.'], effect: 'blast',
         waves: [{ t: 0, list: portWave(0), say: ['Reyes', 'Contact east! They want that radar back.'] }, { t: 28, list: portWave(1), say: ['Reyes', 'More of them, east gate. Machine gun!'] }, { t: 56, list: portWave(2), say: ['Reyes', 'Last push! Watch for a marksman.'] }] },
-      { id: 'extract', kind: 'reach', start: { x: 120.5, z: 12.5 }, at: { x: 160, y: 2, z: -26 }, r: 5, goal: 'Reach the landing zone', lost: 'The radar is down, but you missed the ride home.', say: ['Anvil', 'Radar is down. Birds inbound to the quay. Move!'] },
+      { id: 'extract', kind: 'reach', ride: true, start: { x: 120.5, z: 12.5 }, at: { x: 160, y: 2, z: -26 }, r: 5, goal: 'Reach the landing zone', lost: 'The radar is down, but you missed the ride home.', say: ['Anvil', 'Radar is down. Birds inbound to the quay. Move!'] },
     ],
     won: ['Anvil', 'Wheels up. Outstanding work, Rangers.'], debrief: 'The radar is down and the strait is open.',
     endless: { start: { x: 113, z: 4 }, spawns: [[176, 12], [176, -4], [174, 28], [150, -30], [70, -34], [66, 20], [60, 6], [102, 38]] },
   },
   rail: {
-    id: 'rail', name: 'Cold Iron', place: 'Vetka rail yard, 02:15', brief: 'Slip in under the rain, cut the power, rig the missile launcher, and drive out before it goes up.', length: 200, half: 35, build: rail, sky: 'night', par: 190,
+    id: 'rail', name: 'Cold Iron', place: 'Vetka rail yard, 02:15', brief: 'Slip in under the rain, cut the power, rig the missile launcher, and drive out before it goes up.', length: 200, half: 35, build: rail, sky: 'night', par: 190, view: { from: [136, 1.9, -11], to: [158, 2.7, -2.6] },
     start: { x: 6, z: -24 }, loadout: ['m4s', 'm110', 'm249', 'm17'], ride: 'truck', sight: .5,
     hello: ['Anvil', 'They cannot see far in this rain. Keep it quiet as long as you can.'],
     groups: { post: { until: 0, list: [[43, -18.5, 'ak12'], [56, -21, 'ak12'], [47, -25, 'ak12']] }, yard: { until: 2, list: [[66, -9, 'ak12'], [80, -21, 'ak12'], [103, -20, 'ak12'], [92, -1, 'pkp'], [124, -1, 'ak12'], [114, 6.8, 'ak12'], [146, -2, 'pkp'], [147, 14, 'ak12'], [168, 0, 'ak12'], [170, 13, 'svd']] } },
@@ -98,5 +122,25 @@ export const OPS = {
     ],
     won: ['Cole', 'Everybody in. Hit it.'], finale: 'blast', debrief: 'The launcher is scrap and the yard is dark.',
     endless: { start: { x: 154, z: 2 }, spawns: [[194, 4], [194, -14], [130, -30], [120, 21], [126, -1], [194, 30], [104, -16], [140, 30]] },
+  },
+  pass: {
+    id: 'pass', name: 'Broken Wing', place: 'Orsk Pass, 07:05', brief: 'A Black Hawk is down in the mountains. Find the pilot, kill the armor on the road, and get him on the flight out.', length: 220, half: 40, build: pass, sky: 'dawn', par: 240, view: { from: [63, 1.7, -7.5], to: [82, 2.9, -20.5], fires: [[76.5, 1.6, -20.4, 5, 1.1]] },
+    start: { x: 6, z: 0 }, loadout: ['m4', 'm110', 'at4', 'm17'], ride: 'helicopter', sight: .8, pilot: { name: 'Hale', x: 146, z: -22.5 },
+    hello: ['Anvil', 'Black Hawk went down past the tree line. One pilot unaccounted for. There is a roadblock in your way.'],
+    groups: { post: { until: 0, list: [[47, -5, 'ak12'], [47, 6, 'ak12'], [51, -14, 'ak12'], [60, 13, 'pkp'], [59, -4, 'ak12']] }, crash: { until: 1, list: [[76, -15, 'ak12'], [86, -16, 'ak12'], [72, -26, 'ak12'], [88, 14, 'svd']] }, village: { until: 2, list: [[111, -7, 'ak12'], [111, 8, 'ak12'], [128, 1, 'ak12'], [131, -7, 'pkp'], [138, 10, 'ak12'], [134, -19, 'ak12'], [154, -17, 'ak12'], [152, 8, 'svd'], [146, -11, 'ak12']] } },
+    steps: [
+      { id: 'clear', kind: 'clear', group: 'post', goal: 'Clear the roadblock', at: { x: 48, y: 2, z: 0 }, lost: 'The road to the crash site is still closed.' },
+      { id: 'search', kind: 'use', start: { x: 61, z: -3 }, at: { x: 81, y: 3, z: -17 }, r: 3.6, seconds: 3, goal: 'Search the wreck', prompt: 'search the wreck', lost: 'Nobody reached the crash site.', say: ['Cole', 'Road is ours. Smoke up ahead, that is the crash.'] },
+      { id: 'village', kind: 'clear', group: 'village', start: { x: 91, z: -5 }, goal: 'Clear the village', at: { x: 133, y: 3, z: 0 }, lost: 'Captain Hale is still in their hands.', say: ['Anvil', 'Empty seat means Captain Hale is alive. Those tracks lead over the bridge to the village.'] },
+      { id: 'free', kind: 'use', start: { x: 129, z: -12 }, at: { x: 146, y: 1.6, z: -22 }, r: 2.6, seconds: 2.5, goal: 'Free Captain Hale from the schoolhouse', prompt: 'cut him loose', lost: 'Captain Hale is still in their hands.', say: ['Reyes', 'Street is clear. They were guarding the schoolhouse.'], effect: 'free' },
+      { id: 'armor', kind: 'destroy', start: { x: 148, z: -12 }, goal: 'Destroy the BTR with the AT4', lost: 'The BTR still owns the road.', vehicle: { z: 0, marks: [231, 186, 168, 180, 162] }, say: ['Hale', 'Engine on the road, that is a BTR! Tell me somebody brought an AT4.'],
+        waves: [{ t: 12, list: [[214, 8, 'ak12'], [214, -7, 'ak12'], [200, 22, 'ak12']] }] },
+      { id: 'move', kind: 'reach', start: { x: 160, z: -7 }, at: { x: 194, y: 2, z: -24 }, r: 6, escort: true, goal: 'Get Hale to the landing zone', away: 'Wait for Hale', lost: 'You lost Captain Hale on the way out.', say: ['Anvil', 'Good kill. Bird can set down in the meadow to the east. Bring him in.'],
+        waves: [{ t: 2, list: [[212, 12, 'ak12'], [200, 4, 'ak12']] }] },
+      { id: 'hold', kind: 'hold', start: { x: 192, z: -24 }, at: { x: 194, y: 2, z: -24 }, r: 14, seconds: 60, ride: true, goal: 'Hold the landing zone', away: 'Get back to the landing zone', lost: 'The bird had to turn back.', say: ['Anvil', 'Bird is one minute out. Hold that meadow.'],
+        waves: [{ t: 3, list: [[214, 14, 'ak12'], [170, 5, 'ak12'], [214, 0, 'ak12']], say: ['Reyes', 'Coming out of the trees!'] }, { t: 22, list: [[166, -4, 'ak12'], [184, 30, 'svd'], [214, 22, 'ak12'], [168, 20, 'pkp']], say: ['Hale', 'More on the road, both sides!'] }, { t: 42, list: [[214, 4, 'ak12'], [214, -5, 'pkp'], [170, -4, 'ak12']], say: ['Cole', 'I can hear the bird. Keep them off it!'] }] },
+    ],
+    won: ['Hale', 'All aboard. I owe every one of you a drink.'], debrief: 'Captain Hale is on his way home.',
+    endless: { start: { x: 146, z: -10 }, spawns: [[214, 8], [214, -7], [200, 30], [110, 0], [100, -30], [98, 30], [172, 32], [168, -36]], armor: { z: 0, marks: [231, 178, 160, 172, 154] } },
   },
 };

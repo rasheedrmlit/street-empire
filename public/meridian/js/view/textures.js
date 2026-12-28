@@ -19,12 +19,14 @@ function bake(size, bump, fn, extra = {}) {
   const tex = (d, srgb) => { const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }, rm = tex(rough);
   return grime(new THREE.MeshStandardMaterial({ map: tex(col, true), normalMap: tex(nor), roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1, vertexColors: true, ...extra }));
 }
+/** 1 when snow lies on everything that faces up. */
+export const snowfall = { value: 0 };
 /** Large-scale variation breaks up tiling, and dirt gathers near the ground. */
 export function grime(m, foot = true) {
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }')
-      .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 q = vWp.xz + vWp.y * .7; float n = nn(q * .35) * .6 + nn(q * 1.1) * .4; diffuseColor.rgb *= .72 + .5 * n; ${foot ? 'float low = 1. - smoothstep(0., .5 + n * .5, vWp.y); diffuseColor.rgb *= 1. - .5 * low;' : 'vec2 slab = floor(vWp.xz / vec2(7.3, 4.6)); diffuseColor.rgb *= 1. - .2 * step(.8, hh(slab)); diffuseColor.rgb *= 1. - .34 * smoothstep(.66, .82, nn(vWp.xz * .23 + 40.) * .7 + nn(vWp.xz * 1.7) * .3);'} }`);
+    s.uniforms.uSnow = snowfall; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wq = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvWp = (modelMatrix * wq).xyz; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uSnow; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 q = vWp.xz + vWp.y * .7; float n = nn(q * .35) * .6 + nn(q * 1.1) * .4; diffuseColor.rgb *= ${foot === 'snow' ? '.93 + .1 * n' : '.72 + .5 * n'}; ${foot === 'snow' ? '' : foot ? 'float low = 1. - smoothstep(0., .5 + n * .5, vWp.y); diffuseColor.rgb *= 1. - .5 * low;' : 'vec2 slab = floor(vWp.xz / vec2(7.3, 4.6)); diffuseColor.rgb *= 1. - .2 * step(.8, hh(slab)); diffuseColor.rgb *= 1. - .34 * smoothstep(.66, .82, nn(vWp.xz * .23 + 40.) * .7 + nn(vWp.xz * 1.7) * .3);'} ${foot === 'snow' ? '' : 'if (uSnow > .5) { vec3 gn = normalize(cross(dFdx(vWp), dFdy(vWp))); float s = smoothstep(.45, .75, gn.y + (n - .5) * .5) * step(.12, vWp.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .82, .88), s * .95); }'} }`);
   };
   m.customProgramCacheKey = () => 'grime' + foot; return m;
 }
@@ -44,6 +46,8 @@ export function makeMaterials() {
   const wave = new THREE.DataTexture(new Uint8Array(N * N * 4), N, N); { const d = wave.image.data, H = (x, y) => A(x / N, y / N) * .7 + B(x / N, y / N) * .3; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = (H(x + 1, y) - H(x - 1, y)) * 9, dy = (H(x, y + 1) - H(x, y - 1)) * 9, l = Math.hypot(dx, dy, 1); d.set([(-dx / l * .5 + .5) * 255, (-dy / l * .5 + .5) * 255, (.5 / l + .5) * 255, 255], (y * N + x) * 4); } } wave.wrapS = wave.wrapT = THREE.RepeatWrapping; wave.magFilter = THREE.LinearFilter; wave.minFilter = THREE.LinearMipmapLinearFilter; wave.generateMipmaps = true; wave.anisotropy = 8; wave.needsUpdate = true;
   M.water = new THREE.MeshStandardMaterial({ color: 0x1b3a42, roughness: .16, metalness: .1, normalMap: wave, normalScale: new THREE.Vector2(.7, .7) });
   M.gravel = bake(256, 9, (u, v, o) => { const s = C(u * 1.3, v * 1.3), b = B(u, v), l = .3 + (s - .5) * .42 + (b - .5) * .12; o.c = [l * 1.05, l, l * .95]; o.h = s * 1.1; o.r = .92; });
+  M.snow = grime(bake(512, 3.4, (u, v, o) => { const a = A(u, v), b = B(u, v), s = C(u * 2, v * 2), l = .82 + (a - .5) * .1 + (s - .5) * .04; o.c = [l * .965, l * .985, l * 1.02]; o.h = a * .9 + b * .4 + s * .07; o.r = .82; }), 'snow');
+  M.ice = grime(bake(256, 1.6, (u, v, o) => { const a = A(u, v), crack = 1 - step(.0, .014, Math.abs(A(u + .3, v + .1) - .5)), l = .5 + (a - .5) * .3 + crack * .22; o.c = [l * .78, l * .95, l * 1.06]; o.h = a * .2 + crack * .1; o.r = .16 + crack * .5 + step(.55, .7, a) * .55; }), 'snow');
   M.lit = new THREE.MeshBasicMaterial({ vertexColors: true });
   M.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   return (made = M);

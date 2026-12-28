@@ -7,15 +7,16 @@ import { Mission, Vitals, crowd } from './mission.js';
 import { Arms } from './guns.js';
 import { Soldier } from './soldier.js';
 import { DIFFICULTY } from './weapons.js';
+import { Vehicle } from './vehicle.js';
 
 const RAD = Math.PI / 180, STAND = 1.65, CROUCH = 1.0, RADIUS = .35, WIND = { x: 0, y: 0, z: 2 };
-const CROWD = 9, POINTS = { kill: 100, head: 50, melee: 50, blast: 25, wave: 250 };
+const CROWD = 9, POINTS = { kill: 100, head: 50, melee: 50, blast: 25, wave: 250 }, ARMOR_WAVE = 4;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), approach = (v, to, step) => v + clamp(to - v, -step, step);
 
 export class Sim {
   constructor({ op = 'port', step = 0, endless = false, difficulty = 'regular', rnd = Math.random } = {}) {
     const O = this.op = OPS[op]; this.endless = endless; this.score = 0; this.dark = false; this.order = null; this.waiting = []; this.fragCool = 8; this.ammoCool = 0;
-    this.rnd = rnd; this.level = DIFFICULTY[difficulty]; this.boxes = O.build(); this.nav = new Nav(this.boxes, O); this.events = []; this.bullets = []; this.grenades = []; this.soldiers = []; this.time = 0;
+    this.vehicles = []; this.rnd = rnd; this.level = DIFFICULTY[difficulty]; this.boxes = O.build(); this.nav = new Nav(this.boxes, O); this.events = []; this.bullets = []; this.grenades = []; this.soldiers = []; this.time = 0;
     this.solid = this.boxes.filter((b) => !b.loose); this.mission = new Mission(endless ? [{ id: 'endless', kind: 'endless', goal: 'Hold out as long as you can', lost: 'Overrun.' }] : O.steps, step); this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
     this.physics(); const at = endless ? O.endless.start : this.mission.step.start || O.start;
     this.player = {
@@ -24,8 +25,15 @@ export class Sim {
     };
     if (!endless) for (const [group, g] of Object.entries(O.groups)) if (step <= g.until) for (const [x, z, w] of g.list) this.soldiers.push(new Soldier(this, 'kar', x, z, w, { group }));
     this.soldiers.push(new Soldier(this, 'us', at.x - 2, at.z - 2, O.loadout[0], { name: 'Cole', slot: 0 }), new Soldier(this, 'us', at.x - 2, at.z + 2, 'm249', { name: 'Reyes', slot: 1 }));
-    if (!endless) for (const s of O.steps.slice(0, step)) { if (s.effect === 'dark') this.dark = true; if (s.effect === 'blast') this.wreckTarget(); }
+    if (O.pilot && !endless) { this.pilot = new Soldier(this, 'us', O.pilot.x, O.pilot.z, 'm17', { name: O.pilot.name, slot: 2, pilot: true, held: true }); this.soldiers.push(this.pilot); }
+    if (!endless) this.enterStep();
+    if (!endless) for (const s of O.steps.slice(0, step)) { if (s.effect === 'free') { this.pilot.held = false; this.pilot.pos = { x: at.x - 1, y: 0, z: at.z + 1 }; } if (s.effect === 'dark') this.dark = true; if (s.effect === 'blast') this.wreckTarget(); }
   }
+  /** Whatever a step brings with it when it begins. */
+  enterStep() { const v = this.mission.step.vehicle; if (v) this.armor(v); }
+  armor(v) { for (const o of this.vehicles) if (o.dead) { o.box.gone = true; this.world.removeBody(o.box.body); } this.vehicles = this.vehicles.filter((o) => !o.dead); this.vehicles.push(new Vehicle(this, v)); }
+  /** Where the player should be heading, or null. */
+  get goal() { const v = this.mission.step.kind === 'destroy' && this.vehicles.find((q) => !q.dead); return v ? { x: v.pos.x, y: 3.4, z: v.pos.z } : this.mission.step.at; }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   say(who, text) { this.emit('say', { who, text }); }
   drain() { const e = this.events; this.events = []; return e; }
@@ -51,6 +59,7 @@ export class Sim {
     this.loose = []; for (const b of this.boxes) if (b.loose) this.addLoose(b, 60); else b.body = fixed(b);
     this.pusher = new Rigid({ type: Rigid.KINEMATIC, material: m, shape: new Box(new Vec3(.42, .8, .42)) }); w.addBody(this.pusher);
   }
+  bodyFor(b) { b.body = new Rigid({ type: Rigid.KINEMATIC, material: this.mat, shape: new Box(new Vec3(b.sx / 2, b.sy / 2, b.sz / 2)), position: new Vec3(b.x, b.y + b.sy / 2, b.z) }); this.world.addBody(b.body); }
   addLoose(b, mass) { const r = new Rigid({ mass, material: this.mat, shape: new Box(new Vec3(b.sx / 2, b.sy / 2, b.sz / 2)), position: new Vec3(b.x, b.y + b.sy / 2 + .002, b.z), allowSleep: true, sleepSpeedLimit: .15, sleepTimeLimit: .4, linearDamping: .05, angularDamping: .1 }); this.world.addBody(r); const o = { box: b, body: r, s: b.s, half: [b.sx / 2, b.sy / 2, b.sz / 2] }; this.loose.push(o); return o; }
   blast(p, radius, power) { for (const { body } of this.loose) { const d = body.position.vsub(new Vec3(p.x, p.y - .5, p.z)), l = d.length(); if (l > radius) continue; body.wakeUp(); const k = power * (1 - l / radius) / (l || 1); body.velocity.vadd(d.scale(k), body.velocity); body.angularVelocity.set((this.rnd() - .5) * k * 3, (this.rnd() - .5) * k * 3, (this.rnd() - .5) * k * 3); } }
 
@@ -76,7 +85,13 @@ export class Sim {
   advance(b, dt) {
     const o = { ...b.p }; stepBullet(b.r, b.p, b.v, WIND, dt); b.age += dt; const x = b.p.x - o.x, y = b.p.y - o.y, z = b.p.z - o.z, len = Math.hypot(x, y, z), d = { x: x / len, y: y / len, z: z / len };
     const wall = this.ray(o, d, len), body = this.hitBody(b, o, d, wall ? wall.t : len); this.near(b, o, d, body ? body.t : wall ? wall.t : len);
+    if (b.r.boom && (body || wall)) return this.detonate(b, body, wall, o, d);
     if (body) return this.hitSoldier(b, body, o, d); if (wall) return this.hitWall(b, wall, o, d); return b.age < 3 && b.p.y > -3 && Math.abs(b.p.z) < 200 && b.p.x > -100 && b.p.x < 300;
+  }
+  /** Rockets and cannon shells burst on whatever they touch first. */
+  detonate(b, body, wall, o, d) {
+    const t = Math.max(0, (body || wall).t - .15), B = b.r.boom; if (!body && wall.box?.vehicle && B.armor) wall.box.vehicle.damage(B.armor, b.mine);
+    this.explode({ x: o.x + d.x * t, y: Math.max(.05, o.y + d.y * t - .15), z: o.z + d.z * t }, B.power, B.radius, B.power / 14, b.mine, b.team === 'kar'); return false;
   }
   hitBody(b, o, d, max) {
     let best = null; const test = (who, t, zone) => { if (t >= 0 && t <= max && (!best || t < best.t)) best = { who, t, zone }; };
@@ -125,7 +140,7 @@ export class Sim {
         const go = Math.max(0, h.t - .05); for (const a of ['x', 'y', 'z']) g.p[a] += d[a] * go; left -= go / s; const n = { x: h.nx, y: h.ny, z: h.nz }, vn = g.v.x * n.x + g.v.y * n.y + g.v.z * n.z;
         if (n.y > .5 && vn > -1.5) g.low = true; if (vn < -1.2) this.emit('clink', { p: { ...g.p }, v: -vn }); const e = vn < -1 ? .38 : 0; for (const a of ['x', 'y', 'z']) g.v[a] = (g.v[a] - vn * n[a]) * (n.y > .5 ? .55 : .85) - vn * e * n[a];
       }
-      if (g.fuse <= 0) { this.grenades.splice(i, 1); this.explode(g.p, 150, 15, 11, !g.foe, g.foe); }
+      if (g.fuse <= 0) { this.grenades.splice(i, 1); this.explode(g.p, 150, 15, 11, !g.foe, g.foe); if (!g.foe) for (const v of this.vehicles) if (Math.hypot(g.p.x - clamp(g.p.x, v.box.x0, v.box.x1), g.p.z - clamp(g.p.z, v.box.z0, v.box.z1)) < 2.5) v.damage(15, true); }
     }
   }
   /** An enemy lobs a grenade at someone who has stayed put too long. */
@@ -176,9 +191,11 @@ export class Sim {
   playerShot(s) {
     const p = this.player; s.lift ??= solveAim(s.round, s.zero, 0).elevation; this.stats.shots++; this.fire(s, p.eye, this.cone(this.forward(p.yaw, p.pitch + s.lift), this.spread()), p);
     // Kick is the real momentum of the round and its gas, divided by the weight of the weapon
-    const k = recoil(s.round, s.kg) * .27 * RAD * (p.crouched ? .75 : 1); p.pitch = Math.min(1.5, p.pitch + k); p.yaw += (this.rnd() - .5) * .7 * k; p.recover += k * .6;
+    const k = (s.recoilless ? 3 : recoil(s.round, s.kg)) * .27 * RAD * (p.crouched ? .75 : 1); p.pitch = Math.min(1.5, p.pitch + k); p.yaw += (this.rnd() - .5) * .7 * k; p.recover += k * .6;
   }
-  near() { const q = this.mission.step, p = this.player.pos; return !!q.r && !this.mission.over && Math.hypot(p.x - q.at.x, p.z - q.at.z) < q.r; }
+  near() { const q = this.mission.step, p = this.player.pos; return this.arrived() && (!q.escort || !this.pilot.out && Math.hypot(this.pilot.pos.x - q.at.x, this.pilot.pos.z - q.at.z) < q.r + 1); }
+  /** Is the player at the objective, whoever else still has to get there? */
+  arrived() { const q = this.mission.step, p = this.player.pos; return !!q.r && !this.mission.over && Math.hypot(p.x - q.at.x, p.z - q.at.z) < q.r; }
   /** What the use key would do here: 'step', 'ammo' or null. */
   usable() {
     if (this.mission.step.kind === 'use' && this.near()) return 'step'; const p = this.player; if (this.ammoCool > 0 || p.arms.guns.every((g) => g.reserve >= g.spec.reserve) && p.frags >= 3) return null;
@@ -204,7 +221,7 @@ export class Sim {
   }
 
   step(dt, input = {}) {
-    dt = Math.min(dt, .05); this.time += dt; this.updatePlayer(dt, input); for (const s of this.soldiers) s.update(dt);
+    dt = Math.min(dt, .05); this.time += dt; this.updatePlayer(dt, input); for (const s of this.soldiers) s.update(dt); for (const v of this.vehicles) v.update(dt);
     // Keep living soldiers from standing inside each other
     for (let i = 0; i < this.soldiers.length; i++) for (let j = i + 1; j < this.soldiers.length; j++) { const a = this.soldiers[i], b = this.soldiers[j]; if (a.dead || b.dead) continue; const x = b.pos.x - a.pos.x, z = b.pos.z - a.pos.z, d = Math.hypot(x, z); if (d < .75 && d > .001) { const k = (.75 - d) / d * .25; a.pos.x -= x * k; a.pos.z -= z * k; b.pos.x += x * k; b.pos.z += z * k; } }
     this.fragCool -= dt; this.resupply(dt); this.updateBullets(dt); this.updateGrenades(dt); this.world.step(1 / 60, dt, 3); this.updateMission(dt); if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.destroyTarget();
@@ -212,26 +229,26 @@ export class Sim {
   spawn(x, z, w) { const s = new Soldier(this, 'kar', x, z, w); this.soldiers.push(s); s.notice(this.player.pos); }
   updateMission(dt) {
     const m = this.mission, p = this.player, was = m.index, before = m.state, q = m.step;
-    for (const w of m.update(dt, { alive: this.groupAlive(), near: this.near(), use: p.use, dead: p.dead })) {
-      if (w.n) { if (w.n > 1) { this.score += POINTS.wave * (w.n - 1); this.emit('points', { n: POINTS.wave * (w.n - 1), why: 'Wave held' }); } this.waiting = crowd(w.n); this.say('Reyes', w.n % 5 ? 'Here they come again.' : 'Big one this time. Make every round count.'); } else { w.list.forEach((e) => this.spawn(...e)); if (w.say) this.say(...w.say); } this.emit('wave', { n: w.n || m.sent });
+    for (const w of m.update(dt, { alive: this.groupAlive(), near: this.near(), armor: this.vehicles.filter((v) => !v.dead).length, use: p.use, dead: p.dead })) {
+      if (w.n) { if (w.n > 1) { this.score += POINTS.wave * (w.n - 1); this.emit('points', { n: POINTS.wave * (w.n - 1), why: 'Wave held' }); } this.waiting = crowd(w.n); const heavy = this.op.endless.armor && w.n % ARMOR_WAVE === 0; if (heavy) this.armor(this.op.endless.armor); this.say('Reyes', heavy ? 'Armor on the road! Get the AT4 up!' : w.n % 5 ? 'Here they come again.' : 'Big one this time. Make every round count.'); } else { w.list.forEach((e) => this.spawn(...e)); if (w.say) this.say(...w.say); } this.emit('wave', { n: w.n || m.sent });
     }
     // Endless crowds arrive in turns, from doors the player cannot see
     if (this.waiting.length && (this.gap = (this.gap || 0) - dt) <= 0 && this.foes('us').length < CROWD) { const open = this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28 && !this.clear({ x, y: 1.6, z }, p.eye)), list = open.length ? open : this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28), [x, z] = list[Math.floor(this.rnd() * list.length)]; this.gap = .9; this.spawn(x + this.rnd() - .5, z + this.rnd() - .5, this.waiting.shift()); }
     if (q.warn && m.index === was && m.left < 12 && !this.warned) { this.warned = true; this.say('Cole', 'Charge is about to blow. Get clear of the radar!'); }
     if (this.order && Math.hypot(this.order.x - p.pos.x, this.order.z - p.pos.z) > 50) this.order = null;
     if (m.index === was && m.state === before) return;
-    if (m.index !== was || m.state === 'won') { if (q.effect === 'dark') { this.dark = true; this.emit('dark'); } if (q.effect === 'blast') this.destroyTarget(); }
+    if (m.index !== was || m.state === 'won') { if (q.effect === 'dark') { this.dark = true; this.emit('dark'); } if (q.effect === 'blast') this.destroyTarget(); if (q.effect === 'free') { this.pilot.held = false; this.emit('freed'); } if (m.state === 'play') this.enterStep(); }
     if (m.state === 'won') { this.score += this.op.par > this.time ? Math.round((this.op.par - this.time) * 10) : 0; this.say(...this.op.won); if (this.op.finale) this.fuse = 1.6; } else if (m.state === 'lost' && !p.dead) this.destroyTarget(); else if (m.state === 'play' && m.step.say) this.say(...m.step.say);
     this.emit('phase', { phase: m.phase });
   }
   /** Enemies who matter to the current step. */
-  groupAlive() { const g = this.mission.step.group; return this.soldiers.filter((s) => s.team === 'kar' && !s.dead && (!g || s.group === g)).length + this.waiting.length; }
+  groupAlive() { const g = this.mission.step.group; return this.soldiers.filter((s) => s.team === 'kar' && !s.dead && (!g || s.group === g)).length + this.waiting.length + (this.endless ? this.vehicles.filter((v) => !v.dead).length : 0); }
   wreckTarget() {
     const b = this.boxes.find((q) => q.target); b.gone = true; this.world.removeBody(b.body); this.wreck = []; const w = b.sx / 2, h = b.sy;
     for (const [sx, sy, sz, x, y, z] of [[w * .95, h * .5, b.sz * .9, -w / 2, h * .28, 0], [w * .95, h * .45, b.sz * .9, w / 2, h * .28, 0], [.5, 2, .5, 0, h + .2, 0], [.3, 2.6, 2.4, 0, h + 2.4, -1.4], [.3, 2.6, 2.4, 0, h + 2.4, 1.4]]) this.wreck.push(this.addLoose({ x: b.x + x, y, z: b.z + z, sx, sy, sz, s: 'steel', look: 'radar' }, 220)); return b;
   }
   destroyTarget() {
-    if (this.wreck) return; const b = this.wreckTarget();
+    if (this.wreck || !this.boxes.some((q) => q.target)) return; const b = this.wreckTarget();
     this.explode({ x: b.x, y: 1.4, z: b.z }, 320, 11, 9, false);
   }
 }

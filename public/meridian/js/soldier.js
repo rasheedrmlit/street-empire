@@ -14,7 +14,7 @@ export class Soldier {
     this.cycle = 0; this.burst = 0; this.pause = 0; this.stuck = 0; this.look = sim.rnd() * .15; this.kick = 0; this.flinch = 0; this.deadFor = 0; this.lastSeen = 99; this.down = 0; this.repath = 0;
   }
   get dead() { return this.vitals.dead; }
-  get out() { return this.dead || this.down > 0; }
+  get out() { return this.dead || this.down > 0 || !!this.held; }
   get eye() { return { x: this.pos.x, y: this.pos.y + EYE.stand + (EYE.crouch - EYE.stand) * this.crouch, z: this.pos.z }; }
   get moving() { return Math.hypot(this.vel.x, this.vel.z) > .4; }
 
@@ -27,6 +27,7 @@ export class Soldier {
   update(dt) {
     const s = this.sim; this.kick *= Math.exp(-14 * dt); this.flinch *= Math.exp(-6 * dt);
     if (this.dead) { this.deadFor += dt; this.vel.x *= Math.exp(-5 * dt); this.vel.z *= Math.exp(-5 * dt); s.slide(this.pos, this.vel, dt, .3, .4); return; }
+    if (this.held) { this.crouch = 1; return; }
     if (this.down > 0) { this.down -= dt; this.crouch = Math.min(1, this.crouch + dt * 3); this.vel.x = this.vel.z = 0; this.arms.trigger = false; if (this.down <= 0) { this.vitals.hp = this.vitals.max; s.say(this.name, 'Back up. Still in it.'); } return; }
     this.vitals.update(dt); this.lastSeen += dt; this.repath -= dt;
     if ((this.look -= dt) <= 0) { this.look = .15; this.search(); }
@@ -42,7 +43,7 @@ export class Soldier {
     if (this.arms.update(dt, (spec) => this.shoot(spec))) s.emit('reload', { p: this.pos });
   }
   /** Where a squadmate belongs: with the player, or where they were sent. */
-  get home() { return this.sim.order || this.sim.player.pos; }
+  get home() { return !this.pilot && this.sim.order || this.sim.player.pos; }
   far() { const p = this.team === 'us' ? this.home : this.sim.player.pos; return Math.hypot(p.x - this.pos.x, p.z - this.pos.z); }
   stance(dt) { const want = this.wantCrouch && !this.path.length ? 1 : 0; this.crouch += Math.max(-dt * 3.6, Math.min(dt * 3.6, want - this.crouch)); }
 
@@ -62,7 +63,7 @@ export class Soldier {
   }
 
   follow() {
-    const o = this.sim.order, p = o ? { pos: o, yaw: o.yaw, low: true } : this.sim.player, back = o ? .4 : this.slot ? 2.6 : 3.4, side = (this.slot ? 1 : -1) * (o ? 1.5 : 2.4), c = Math.cos(p.yaw), n = Math.sin(p.yaw), goal = { x: p.pos.x - c * back - n * side, z: p.pos.z - n * back + c * side };
+    const o = !this.pilot && this.sim.order, p = o ? { pos: o, yaw: o.yaw, low: true } : this.sim.player, back = o ? .4 : [3.4, 2.6, 1.8][this.slot], side = [-1, 1, -.3][this.slot] * (o ? 1.5 : 2.4), c = Math.cos(p.yaw), n = Math.sin(p.yaw), goal = { x: p.pos.x - c * back - n * side, z: p.pos.z - n * back + c * side };
     const d = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
     if (this.repath <= 0 && d > (this.path.length ? 1.5 : 3.2)) { this.repath = .7; this.path = this.sim.nav.path(this.pos.x, this.pos.z, goal.x, goal.z).slice(1); }
     const going = this.walk(d > 9 ? 6 : 3.8); this.wantCrouch = !going && p.low; this.arms.trigger = false;

@@ -33,7 +33,8 @@ for (const op of Object.values(OPS)) {
     const go = (x, z, near = 0) => { const p = nav.path(op.start.x, op.start.z, x, z), e = p.at(-1); return e && Math.hypot(e.x - x, e.z - z) <= (near || 1); };
     for (const s of op.steps) { if (s.r) assert.ok(go(s.at.x, s.at.z, s.r - .3), `${s.id} target`); if (s.start) assert.ok(!nav.blocked[nav.cell(s.start.x, s.start.z)] && go(s.start.x, s.start.z), `${s.id} start`); }
     for (const [x, z] of everyone) assert.ok(!nav.blocked[nav.cell(x, z)] && go(x, z), `spawn ${x},${z}`);
-    for (const b of boxes) if (b.ammo) assert.ok(go(b.x, b.z, 2), `ammo ${b.x},${b.z}`); assert.equal(boxes.filter((b) => b.target).length, 1);
+    for (const b of boxes) if (b.ammo) assert.ok(go(b.x, b.z, 2), `ammo ${b.x},${b.z}`); assert.equal(boxes.filter((b) => b.target).length, op.steps.some((s) => s.effect === 'blast') || op.finale ? 1 : 0);
+    for (const { z, marks } of [...op.steps.map((s) => s.vehicle), op.endless.armor].filter(Boolean)) for (const b of boxes) assert.ok(b.y1 < .3 || b.look === 'none' || b.x1 < Math.min(...marks) - 4 || Math.abs(b.z - z) > b.sz / 2 + 1.6, `${b.look} at ${b.x},${b.z} blocks the vehicle`);
   });
   test(`${op.name}: the player starts out of sight`, () => { for (const [x, z] of Object.values(op.groups).flatMap((g) => g.list)) assert.ok(!clearLine(boxes, { x, y: 1.6, z }, { x: op.start.x, y: 1.65, z: op.start.z }), `${x},${z}`); });
   test(`${op.name}: every retry point starts cleanly`, () => { for (let step = 0; step < op.steps.length; step++) { const s = new Sim({ op: op.id, step, rnd: seeded() }); run(s, .5); assert.equal(s.mission.index, step); assert.ok(!s.player.dead); } });
@@ -70,6 +71,18 @@ test('grenades stay in the world', () => { const s = new Sim({ rnd: seeded() });
 
 test('every operation can be finished, and endless mode keeps coming', async () => {
   const play = (job) => new Promise((done, fail) => { const w = new Worker(new URL('./meridian-bot.mjs', import.meta.url), { workerData: job }); w.once('message', done); w.once('error', fail); });
-  const queue = [...[1, 2, 3, 4].flatMap((seed) => [{ op: 'port', seed }, { op: 'rail', seed }]), { op: 'port', endless: true, seed: 1 }, { op: 'rail', endless: true, seed: 2 }], log = []; await Promise.all([1, 2, 3].map(async () => { while (queue.length) log.push(await play(queue.shift())); })); console.log(log.map((g) => JSON.stringify(g)).join('\n'));
-  for (const op of ['port', 'rail']) { assert.ok(log.filter((g) => g.op === op && g.end === 'won').length >= 2, `${op}: bot rarely wins`); assert.ok(log.find((g) => g.op === op && g.wave >= 3), `${op}: endless stalled`); }
+  const queue = [...[1, 2, 3, 4].flatMap((seed) => [{ op: 'port', seed }, { op: 'rail', seed }, { op: 'pass', seed }]), { op: 'pass', endless: true, seed: 3 }, { op: 'port', endless: true, seed: 1 }, { op: 'rail', endless: true, seed: 2 }], log = []; await Promise.all([1, 2, 3].map(async () => { while (queue.length) log.push(await play(queue.shift())); })); console.log(log.map((g) => JSON.stringify(g)).join('\n'));
+  for (const op of ['port', 'rail', 'pass']) { assert.ok(log.filter((g) => g.op === op && g.end === 'won').length >= 2, `${op}: bot rarely wins`); assert.ok(log.find((g) => g.op === op && g.wave >= 3), `${op}: endless stalled`); }
+});
+test('armor shrugs off bullets and dies to two rockets', () => {
+  const s = quiet({ op: 'pass', step: 4 }), v = s.vehicles[0], p = s.player; s.soldiers = []; v.update = () => {}; v.pos.x = 180; v.place(); p.pos = { x: 150, y: 0, z: 0 }; p.yaw = 0; p.pitch = 0;
+  run(s, 2, () => ({ fire: true, aim: true })); assert.equal(v.hp, 100); p.pitch = 0; p.recover = 0; s.step(1 / 60, { weapon: 2 }); run(s, .6); for (const hp of [60, 20, 0]) { p.pitch = 0; p.recover = 0; run(s, .5, () => ({ aim: true })); s.step(1 / 60, { aim: true, fire: true }); run(s, 4); assert.equal(v.hp, hp); }
+  assert.ok(v.dead && s.score >= 500); assert.equal(s.mission.step.id, 'armor');
+});
+test('the pilot waits to be freed, then follows, and the landing zone needs him', () => {
+  const s = quiet({ op: 'pass', step: 3 }), h = s.pilot; assert.ok(h.held && !s.foes('kar').includes(h)); const q = new Sim({ op: 'pass', step: 5, rnd: seeded() }), at = q.mission.step.at; q.soldiers = [q.pilot]; q.vehicles = []; assert.ok(!q.pilot.held); q.pilot.pos = { x: 150, y: 0, z: -12 }; q.player.pos = { x: at.x, y: 0, z: at.z }; assert.ok(q.arrived() && !q.near()); q.mission.update = () => []; run(q, 14); assert.ok(q.near(), JSON.stringify(q.pilot.pos));
+});
+test('leaving the landing zone stops the clock', () => { const m = new Mission(OPS.pass.steps, 6); m.update(5, { near: true }); m.update(20, { near: false }); assert.equal(m.left, 55); });
+test('routes never pass through a wall', () => {
+  for (const op of Object.values(OPS)) { const boxes = op.build(), nav = new Nav(boxes, op), low = boxes.filter((b) => !b.loose && b.y0 < .5 && b.y1 > 1.6); for (let i = 0; i < nav.blocked.length; i++) if (!nav.blocked[i]) for (const k of [i + 1, i + nav.W]) if (k < nav.blocked.length && !nav.blocked[k] && k % nav.W) { const a = nav.center(i), b = nav.center(k); assert.ok(clearLine(low, { ...a, y: 1 }, { ...b, y: 1 }), `${op.id} ${JSON.stringify(a)}`); } }
 });

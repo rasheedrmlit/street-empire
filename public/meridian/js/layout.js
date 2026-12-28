@@ -18,12 +18,12 @@ export function wall(list, axis, fixed, from, to, h, t, s, openings = [], look =
   }
   put(at, to, 0, h);
 }
-export function building(list, x, z, w, d, h, t, s, { windows = true, look = s, tint } = {}) {
+export function building(list, x, z, w, d, h, t, s, { windows = true, look = s, tint, roof } = {}) {
   const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, door = [[z, 2.4, 0, Math.min(2.4, h - .15)]];
   const glass = windows ? (w > 9 ? [[x - w / 4, 1.8, 1.1, 2.1], [x + w / 4, 1.8, 1.1, 2.1]] : [[x, 1.8, 1.1, 2.1]]) : [];
   wall(list, 'x', z0, x0, x1, h, t, s, glass, look, tint); wall(list, 'x', z1, x0, x1, h, t, s, glass, look, tint);
   wall(list, 'z', x0, z0, z1, h, t, s, door, look, tint); wall(list, 'z', x1, z0, z1, h, t, s, door, look, tint);
-  box(list, x, z, h, w + t * 2, d + t * 2, .2, s, look === 'container' ? 'container' : s === 'wood' ? 'tinroof' : 'concrete', { tint });
+  box(list, x, z, h, w + t * 2, d + t * 2, .2, s, roof || (look === 'container' ? 'container' : s === 'wood' ? 'tinroof' : 'concrete'), { tint });
 }
 
 /** Distance along a ray (0..max) to a box, or -1. Fills hit.nx/ny/nz with the face normal. */
@@ -49,8 +49,8 @@ export class Nav {
   constructor(boxes, { length, half }) {
     this.boxes = boxes; this.low = boxes.filter((b) => b.y1 > .3 && b.y0 < 1.8); this.W = length; this.half = half; this.H = half * 2; this.blocked = new Uint8Array(this.W * this.H);
     for (const b of boxes) {
-      if (b.y1 < .3 || b.y0 > 1.8) continue;
-      for (let i = 0; i < this.blocked.length; i++) { const c = this.center(i); if (Math.abs(c.x - b.x) < b.sx / 2 + .4 && Math.abs(c.z - b.z) < b.sz / 2 + .4) this.blocked[i] = 1; }
+      if (b.y1 < .3 || b.y0 > 1.8) continue; const rx = Math.max(b.sx / 2 + .4, .51), rz = Math.max(b.sz / 2 + .4, .51); // a thin wall between two cells must still block
+      for (let i = 0; i < this.blocked.length; i++) { const c = this.center(i); if (Math.abs(c.x - b.x) < rx && Math.abs(c.z - b.z) < rz) this.blocked[i] = 1; }
     }
     this.cost = new Float32Array(this.blocked.length); this.prev = new Int32Array(this.blocked.length);
   }

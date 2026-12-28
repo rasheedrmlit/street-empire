@@ -8,8 +8,9 @@ A first-person shooter that runs in the browser. You lead a three-person U.S. Ar
 | --- | --- | --- |
 | Harbor Light | Port, late afternoon | Clear a checkpoint, plant a charge on a radar, hold for 90 seconds, reach the helicopter |
 | Cold Iron | Rail yard, night rain | Clear the signal box quietly, cut the power, rig a missile launcher, reach the truck in 75 seconds |
+| Broken Wing | Mountain village, snow at sunrise | Clear a roadblock, search a crash site, take the village, free the pilot, destroy a BTR with the AT4, walk the pilot out, hold the landing zone for 60 seconds |
 
-Both maps also have an endless mode with growing waves and a score. There are three difficulty levels, and a failed mission can be retried from the current objective. Best scores and times are kept in the browser.
+All three maps also have an endless mode with growing waves and a score. On the mountain map a BTR joins every fourth wave. There are three difficulty levels, and a failed mission can be retried from the current objective. Best scores and times are kept in the browser.
 
 ## What is real and what is arcade
 
@@ -20,6 +21,8 @@ Both maps also have an endless mode with growing waves and a score. There are th
 | Recoil follows from round momentum and weapon weight | Reloads are quick and ammo boxes refill everything |
 | Sound arrives after the bullet at long range | Teammates cannot be killed for good |
 | Darkness, rain and a suppressor make you harder to notice | Only a few enemies shoot accurately at once |
+
+The BTR ignores bullets. It takes three AT4 rockets, or grenades thrown close for less damage. Its cannon takes about a second to settle before firing, so moving beats hiding behind thin cover.
 
 Enemies take cover, flank, and throw a grenade at anyone who stays in one place too long.
 
@@ -44,10 +47,10 @@ Touch controls appear on phones and tablets. Aim assist applies to touch and con
 ## Code
 
 - `public/meridian/js/ops.js` holds the maps, enemies, objectives and radio lines. A new operation is a new entry there, plus `ground_` and `scenery_` methods in `view/world.js`.
-- `public/meridian/js/` holds the rest of the rules with no graphics code, so they also run in Node: ballistics, routes, mission, soldiers, `sim.js`.
+- `public/meridian/js/` holds the rest of the rules with no graphics code, so they also run in Node: ballistics, routes, mission, soldiers, the BTR in `vehicle.js`, and `sim.js`.
 - `public/meridian/js/view/` draws them with Three.js. `post.js` does shadows in corners, bloom, grading and night vision. `textures.js` paints every surface at load time, and `audio.js` synthesises every sound and the music.
 - Balance lives in `DIFFICULTY` and `WEAPONS` in `weapons.js`.
-- `npm test` includes trajectories checked against py-ballisticcalc, and a bot that finishes both operations.
+- `npm test` includes trajectories checked against py-ballisticcalc, and a bot that finishes every operation.
 - `node tools/characters/soldier.cjs swat public/meridian/soldier.json` rebuilds the soldier model.
 - `tools/meridian-site.sh <folder>` collects a copy for any static host. Zip that folder to upload it to itch.io as an HTML game.
 - Add `#debug` to the address to expose the running game as `__game` in the console.

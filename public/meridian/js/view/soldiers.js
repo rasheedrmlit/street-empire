@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Body } from '../../shared/poses.js';
 import { gunModel } from './weapons.js';
 
-export const CAMO = { us: [0x6d6a4a, 0x4c5232, 0x3a3224, 0x8b8163], kar: [0x57594f, 0x34383a, 0x23272a, 0x74766c] };
-const GEAR = { us: 0x4e4a34, kar: 0x23271f };
+export const CAMO = { us: [0x6d6a4a, 0x4c5232, 0x3a3224, 0x8b8163], kar: [0x57594f, 0x34383a, 0x23272a, 0x74766c], winter: [0xaeb4b8, 0x7d858b, 0x3c4348, 0xd2d6d8], pilot: [0x59614a, 0x535b45, 0x4b523f, 0x616a52] };
+const GEAR = { us: 0x4e4a34, kar: 0x23271f, winter: 0x2b3033, pilot: 0x34382c };
 export async function loadBody(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('Soldier model ' + r.status); const h = await r.json(), body = new Body(h.bones, h.joints), bytes = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
   const lods = h.lods.map((l) => {
@@ -56,13 +56,13 @@ export class Figure {
 const mats = {}, T = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler();
 export class SoldierView {
   constructor(kit, scene, s, i) {
-    const key = s.team + (i % 3); mats[key] ||= soldierMaterial(s.team, [.15, .45, .85][i % 3], true); this.s = s; this.fig = new Figure(kit, mats[key]); const g = gunModel(s.weapon); this.gun = g.mesh; this.info = g.info; this.fig.group.add(this.gun); this.scene = scene; scene.add(this.fig.group); this.t = i * .37; this.run = 0; this.fall = 0; this.muzzle = new THREE.Vector3(); this.skip = i; this.lift = 0;
+    const look = s.pilot ? 'pilot' : s.team === 'kar' && s.sim.op.sky === 'dawn' ? 'winter' : s.team, key = look + (i % 3); mats[key] ||= soldierMaterial(look, [.15, .45, .85][i % 3], true); this.s = s; this.fig = new Figure(kit, mats[key]); const g = gunModel(s.weapon); this.gun = g.mesh; this.info = g.info; this.fig.group.add(this.gun); this.scene = scene; scene.add(this.fig.group); this.t = i * .37; this.run = 0; this.fall = 0; this.muzzle = new THREE.Vector3(); this.skip = i; this.lift = 0;
   }
   update(dt, eye) {
     const s = this.s, B = this.fig.kit.body, d = Math.hypot(s.pos.x - eye.x, s.pos.z - eye.z), grp = this.fig.group; this.t += dt; grp.position.set(s.pos.x, s.pos.y, s.pos.z); grp.rotation.y = -s.yaw - Math.PI / 2;
-    const speed = Math.hypot(s.vel.x, s.vel.z); this.dist = (this.dist || 0) + speed * dt; if (s.dead && this.fall >= 1) return; if (d > 45 && (this.skip++ % 2)) return; this.fig.lod(d > 28 ? 1 : 0);
+    const speed = Math.hypot(s.vel.x, s.vel.z); this.dist = (this.dist || 0) + speed * dt; if (s.dead && this.fall >= 1) return; if (d > 45 && (this.skip++ % 2)) return; this.fig.lod(d > 28 ? 1 : 0); this.gun.visible = !s.held;
     const run = !s.dead && speed > .5 ? 1 : 0; this.run += (run - this.run) * Math.min(1, dt * 9); const ready = s.alert || s.dead ? 1 : 0; this.lift += (ready - this.lift) * Math.min(1, dt * 7);
-    const aimPose = () => B.aim({ duck: s.crouch * 1.35, kick: s.kick, flinch: s.flinch * .6, sway: Math.sin(this.t * 1.7) * .5, pistol: false });
+    const aimPose = () => B.aim({ duck: s.crouch * (s.held ? 1.7 : 1.35), kick: s.kick, flinch: s.held ? .9 : s.flinch * .6, sway: Math.sin(this.t * 1.7) * .5, pistol: s.weapon === 'm17' });
     let p; if (this.run > .02) { const st = speed > 2 || s.dead ? 'run' : 'walk', legs = B.gait(st, this.dist / (st === 'run' ? B.runStride : B.stride)), a = aimPose(); for (let i = 0; i < B.n; i++) if (/Arm|Hand|Shoulder/.test(B.names[i])) legs.q[i] = a.q[i]; p = this.run > .98 ? legs : B.blend(a, legs, this.run); } else p = aimPose();
     if (s.dead) { this.fall = Math.min(1, this.fall + dt * 2); const f = this.fall ** 1.7; this.low ||= B.fallen(s.fallSide || 1); p = B.blend(p, this.low, f); } else if (s.down > 0) p = B.blend(p, B.aim({ duck: 1.5, flinch: .8 }), .7);
     const w = this.fig.pose(p, this.fall < .02); hold(B, w, this.gun, T, 0); const drop = 1 - this.lift, low = Q.setFromEuler(E.set(-.55 * drop - .35 * this.run * (1 - s.kick) * (s.sees ? 0 : 1) + s.kick * .03, .35 * drop, 0)); this.gun.quaternion.copy(low);
