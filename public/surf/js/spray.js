@@ -17,7 +17,7 @@ export class Spray {
   }
   /** soft: a puff of mist rather than a droplet */
   add(x, y, z, vx, vy, vz, size, life, alpha, soft = 0) { const i = this.i = (this.i + 1) % N, r = Math.random; this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = this.max[i] = life; this.a.set([size, 0, soft ? 0.51 + r() * 0.48 : r() * 0.49, r()], i * 4); this.kind[i] = soft; this.al ||= new Float32Array(N); this.al[i] = alpha; this.sz ||= new Float32Array(N); this.sz[i] = size; }
-  rate(k, n, dt) { const v = (this.acc[k] || 0) + n * dt, c = Math.floor(v); this.acc[k] = v - c; return Math.min(c, 120); }
+  rate(k, n, dt) { const v = (this.acc[k] || 0) + (dt > 0 ? n * dt : 0), c = Math.floor(v); this.acc[k] = v - c; return Math.min(c, 120); }
   update(dt, cam, wind) {
     const w = this.w, h = w.h, R = Math.random, rr = (a, b) => a + (b - a) * R(), o = this.tmp ||= new THREE.Vector3(), camS = cam.position.x * w.dir, k = 0.5 + 0.17 * h, hol = w.hollow;
     if (w.mature > 2.2) {

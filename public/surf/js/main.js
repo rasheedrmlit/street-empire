@@ -174,7 +174,8 @@ function tick(dt) {
   const big = mode !== 'menu', fc = V().copy(rider.position).add(V(0, 0.5, 0)), c = sky.sun.shadow.camera, R = big ? 3.4 : 2.6; if (c.right !== R) { Object.assign(c, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 130 }); c.updateProjectionMatrix(); } sky.update(dt, t, camera, fc);
   const r = ride; sound.set({ size: wave.h, near: mode === 'menu' ? 0.12 : r.phase === 'wait' ? 0.25 : clamp(1 - r.q / 9, 0.2, 1), speed: r ? r.V : 0, carve, wind: W().wind, rain: W().rain, tube: r && r.tube > 0.1 ? 1 : 0, under: r && r.phase === 'wipe' && flying?.wet && flying.wt < 1.5 ? 1 : 0 });
 }
-function loop(now) { requestAnimationFrame(loop); if (window.GS.hold) return; const dt = Math.min(0.05, (now - prev) / 1000 || 0.016), real = now - prev; prev = now; if (!paused && !($('box').open && mode === 'surf' && !ride)) tick($('box').open && mode === 'surf' ? dt * 0.25 : dt); renderer.render(scene, camera);
+function loop(now) { requestAnimationFrame(loop); if (window.GS.hold) return; const real = Math.max(0, now - prev), dt = Math.min(0.05, real / 1000); prev = now; // the first frame can be stamped before loading finished
+  if (!paused && !($('box').open && mode === 'surf' && !ride)) tick($('box').open && mode === 'surf' ? dt * 0.25 : dt); renderer.render(scene, camera);
   // Keep it smooth: drop resolution first, then sea detail
   if (real < 1500) { frames++; slow += real; } if (frames >= 50 || slow > 4000) { const m = slow / frames; frames = slow = 0; if (m > 24 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.82); size(); } else if (m > 30 && ocean.quality > 0.5) { ocean.quality *= 0.7; ocean.build(wave.h); } } }
 

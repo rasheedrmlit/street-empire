@@ -5,6 +5,7 @@ import { Ride, NONE, pilot, scoreOf } from '../public/surf/js/ride.js';
 import { SPOTS, BOARDS, SURFERS, WEATHER } from '../public/surf/js/data.js';
 import { REST, KEYS, mirror, POSES } from '../public/surf/js/surfer.js';
 import { rng } from '../public/surf/js/noise.js';
+import { Spray } from '../public/surf/js/spray.js';
 
 const best = (h) => BOARDS.reduce((a, b) => { const d = (q) => Math.max(0, q.best[0] - h, h - q.best[1]); return d(b) < d(a) ? b : a; });
 function run(spot, board, seed, input = pilot, weather = WEATHER[0], sec = 70) { const r = new Ride(new Wave(), spot, board, SURFERS[seed % 5], weather, rng(seed)); let t = 0; for (; t < sec && r.phase !== 'done'; t += 1 / 60) { r.step(1 / 60, input(r)); for (const k of ['S', 'f', 'phi', 'V', 'balance', 'pts']) assert.ok(Number.isFinite(r[k]), `${spot.id} ${k} at ${t}`); } r.time = t; return r; }
@@ -30,4 +31,9 @@ test('pressing stand the instant the wave picks you up still counts', () => {
   const w = new Wave(), spot = SPOTS[1]; w.set(spot); const r = new Ride(w, spot, BOARDS[0], SURFERS[0], WEATHER[0], () => 0.5);
   for (let i = 0; i < 60 * 30 && r.phase === 'wait'; i++) r.step(1 / 60, { ...NONE, drive: true });
   assert.equal(r.phase, 'caught'); r.step(1 / 60, { ...NONE, jump: true }); for (let i = 0; i < 12; i++) r.step(1 / 60, NONE); assert.equal(r.phase, 'ride');
+});
+
+test('a clock that steps backwards never asks for a negative amount of spray', () => {
+  // A negative count would make the emitters' countdown loops run for ever and freeze the page
+  const s = { acc: {} }; for (const dt of [-0.02, -0.5, 0, 0.016, NaN]) { const n = Spray.prototype.rate.call(s, 'x', 110, dt); assert.ok(Number.isInteger(n) && n >= 0, `${n} for ${dt}`); }
 });
