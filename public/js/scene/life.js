@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { U } from './materials.js';
 import { rng, CITIES } from './cities.js';
 import { kit } from './builder.js';
-import { carMeshes, CAR_KINDS } from './cars.js';
+import { carMeshes } from './cars.js';
 import { Crowd, Fighters, dressUp, FEMALE } from './people.js';
 
 const tmp = new THREE.Object3D(), col = new THREE.Color();
