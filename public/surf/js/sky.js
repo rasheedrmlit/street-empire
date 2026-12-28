@@ -7,14 +7,23 @@ export const SKY = {
 };
 export const SKY_GLSL = /* glsl */`
   uniform vec3 uSun, uSunCol, uZen, uHor, uLit, uDark; uniform float uCover, uGrey, uTime, uHaze, uFlash, uSunVis; uniform vec2 uWind; uniform sampler2D tMat;
-  vec3 skyBase(vec3 d){ float y = max(d.y, 0.), mu = max(dot(d, uSun), 0.); vec3 c = mix(uHor, uZen, 1. - exp(-y * 4.2)); float low = exp(-y * 9.);
+  vec3 skyBase(vec3 d){ float y = max(d.y, 0.), mu = max(dot(d, uSun), 0.); vec3 c = mix(uHor, uZen, 1. - exp(-y * 3.8)); float low = exp(-y * 9.);
     vec3 s = uSunCol * (1. - uGrey * .9); c += s * (pow(mu, 6.) * (.018 + .05 * low) + pow(mu, 48.) * .07 + pow(mu, 420.) * .28); return c; }
-  vec4 cloudAt(vec3 d, float detail){ if (d.y < .004) return vec4(0.); vec2 p = d.xz / (d.y + .1) * .085 + uWind * uTime * .00022; float n = texture2D(tMat, p).r * .62 + texture2D(tMat, p * 2.7 + .31 + uWind * uTime * .0001).r * .28; if (detail > .5) n += (texture2D(tMat, p * 8.3 + .7).r - .5) * .16 + (texture2D(tMat, p * 21.).a - .5) * .05; n += .05;
-    float th = mix(.74, .26, uCover), a = smoothstep(th, th + mix(.17, .26, uCover), n); if (a < .002) return vec4(0.);
-    float to = texture2D(tMat, p + normalize(uSun.xz + 1e-4) * .022).r * .62 + texture2D(tMat, (p + normalize(uSun.xz + 1e-4) * .022) * 2.7 + .31).r * .28 + .05, thick = smoothstep(th, th + .45, n), sh = clamp((n - to) * 5. + .55 - thick * .45, 0., 1.), mu = max(dot(d, uSun), 0.);
-    vec3 c = mix(uDark, uLit, sh); c += uSunCol * pow(mu, 10.) * (1. - thick) * .3 * (1. - uGrey); return vec4(c, a * smoothstep(.004, .09, d.y)); }
-  vec3 skyFull(vec3 d){ vec3 c = skyBase(d); vec4 k = cloudAt(d, 1.); c = mix(c, k.rgb, k.a * .96); c = mix(c, uHor, exp(-max(d.y, 0.) * 26.) * .85); return c + uFlash * vec3(.5, .55, .7) * (.4 + k.a); }
+  // Heaped cloud: broad masses, billowed by the bubble channel, frayed by fine noise at the rim
+  float heap(vec2 p, float detail){ float n = texture2D(tMat, p).r * .74 + texture2D(tMat, p * 2.3 + .31).r * .22; if (detail > .5) { vec2 w = p + (vec2(texture2D(tMat, p * 2.1).r, texture2D(tMat, p.yx * 2.3 + .4).r) - .5) * .006; n += (texture2D(tMat, w * 2.3 + .13).b - .4) * .1 + (texture2D(tMat, w * 5.7 + .7).b - .4) * .07 + (texture2D(tMat, w * 13.).b - .4) * .035 + (texture2D(tMat, w * 9.7).r - .5) * .05 + (texture2D(tMat, w * 29.).a - .5) * .03; } return n + .02; }
+  vec2 cloudUv(vec2 q){ return q * .062 + uWind * uTime * .00022; }
+  vec4 cloudAt(vec3 d, float detail){ if (d.y < .004) return vec4(0.); vec2 p = cloudUv(d.xz / (d.y + .1)), sd = normalize(uSun.xz + 1e-4) * .02; float n = heap(p, detail), th = mix(.7, .24, uCover), a = smoothstep(th, th + mix(.1, .24, uCover), n), mu = max(dot(d, uSun), 0.), wisp = 0.;
+    if (detail > .5) { vec2 w = cloudUv(d.xz / (d.y + .16) * .55); wisp = smoothstep(.42, .95, texture2D(tMat, w * vec2(.7, 2.6) + texture2D(tMat, w * 1.3).r * .35).r) * .3 * (1. - uGrey) * smoothstep(.02, .2, d.y); }
+    vec3 hi = uLit * .86 + uSunCol * pow(mu, 8.) * .25; if (a < .002) return vec4(hi, wisp);
+    float soft = detail > .5 ? heap(p, 0.) : n, to = detail > .5 ? heap(p + sd, 0.) * .6 + heap(p + sd * 2.2, 0.) * .4 : heap(p + sd * 1.5, 0.), thick = smoothstep(th + .02, th + .3, n), sh = clamp((soft - to) * 7. + (n - soft) * 2.5 + .82 - thick * .62, 0., 1.);
+    vec3 c = mix(uDark, uLit, sh * sh * (3. - 2. * sh)); c += uSunCol * pow(mu, 9.) * (1. - thick) * .5 * (1. - uGrey); a *= smoothstep(.004, .06, d.y); return vec4(mix(hi, c, max(a, .001) / max(a + wisp * (1. - a), .001)), a + wisp * (1. - a)); }
+  vec3 skyFull(vec3 d, out float ka){ vec3 c = skyBase(d); vec4 k = cloudAt(d, 1.); ka = k.a; c = mix(c, k.rgb, k.a * .96); c = mix(c, uHor, exp(-max(d.y, 0.) * 26.) * .85); return c + uFlash * vec3(.5, .55, .7) * (.4 + k.a); }
   vec3 skySoft(vec3 d){ d.y = abs(d.y); vec3 c = skyBase(d); vec4 k = cloudAt(d, 0.); return mix(c, k.rgb, k.a * .85) + uFlash * vec3(.3, .33, .42); }`;
+
+/** What the air does between you and something far off, and where the clouds put the ground in shade. */
+export const AIR_GLSL = /* glsl */`
+  float cloudShade(vec3 w){ vec2 p = cloudUv(w.xz * .00125 + uSun.xz / (uSun.y + .1)); float th = mix(.7, .24, uCover); return mix(1., .38, smoothstep(th - .02, th + .16, heap(p, 0.)) * (1. - uGrey)); }
+  vec3 air(vec3 c, vec3 w){ vec3 v = w - cameraPosition; float dist = length(v); v /= dist; float hz = 1. - exp(-dist * uHaze * .75 - pow(dist * .00017, 1.4)); return mix(c, skyBase(normalize(vec3(v.x, max(v.y, 0.) * .5 + .02, v.z))) * .97, clamp(hz, 0., 1.)); }`;
 
 const C = (r, g, b) => new THREE.Color(r, g, b), mix = (a, b, t) => a.clone().lerp(b, t), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -23,8 +32,8 @@ export class Sky {
     this.scene = scene; this.r = renderer; this.pm = new THREE.PMREMGenerator(renderer);
     const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...SKY, uDisc: { value: 1 } },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 vD; uniform float uDisc; ${SKY_GLSL} void main(){ vec3 d = normalize(vD); vec3 c = skyFull(d); float mu = dot(d, uSun); vec4 k = cloudAt(d, 1.);
-        c += uSunCol * smoothstep(.99990, .99996, mu) * 26. * (1. - k.a) * (1. - uGrey) * uDisc * smoothstep(-.02, .01, d.y); if (d.y < 0.) c = mix(c, uHor * .55, smoothstep(0., -.25, d.y) * (1. - uDisc)); gl_FragColor = vec4(c, 1.);
+      fragmentShader: `varying vec3 vD; uniform float uDisc; ${SKY_GLSL} void main(){ vec3 d = normalize(vD); float ka; vec3 c = skyFull(d, ka); float mu = dot(d, uSun);
+        c += uSunCol * smoothstep(.99990, .99996, mu) * 26. * (1. - ka) * (1. - uGrey) * uDisc * smoothstep(-.02, .01, d.y); if (d.y < 0.) c = mix(c, uHor * .55, smoothstep(0., -.25, d.y) * (1. - uDisc)); gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
@@ -52,9 +61,9 @@ export class Sky {
     const low = 1 - sm(4, 34, time.el), dusk = 1 - sm(3, 14, time.el), g = weather.grey, day = 0.35 + 0.65 * sm(0, 26, time.el);
     this.color = mix(mix(C(1, 0.95, 0.87), C(1, 0.72, 0.42), low), C(1, 0.44, 0.2), dusk); this.power = 3.9 * weather.sun * (0.45 + 0.55 * sm(1, 24, time.el));
     SKY.uSunCol.value.copy(this.color).multiplyScalar(2.6 * weather.sun * (0.55 + 0.45 * day));
-    let zen = mix(mix(C(0.075, 0.2, 0.5), C(0.12, 0.2, 0.42), low), C(0.1, 0.13, 0.3), dusk), hor = mix(mix(C(0.5, 0.68, 0.86), C(0.86, 0.68, 0.52), low), C(0.98, 0.5, 0.27), dusk * 0.9);
+    let zen = mix(mix(C(0.05, 0.165, 0.48), C(0.12, 0.2, 0.42), low), C(0.1, 0.13, 0.3), dusk), hor = mix(mix(C(0.43, 0.64, 0.87), C(0.86, 0.68, 0.52), low), C(0.98, 0.5, 0.27), dusk * 0.9);
     const dull = C(0.34, 0.385, 0.42).multiplyScalar(day * (weather.id === 'storm' ? 0.42 : 1)); zen = mix(zen, dull.clone().multiplyScalar(0.8), g); hor = mix(hor, dull.clone().multiplyScalar(1.35), g); if (weather.id === 'glass') hor = mix(hor, mix(C(0.8, 0.82, 0.82), C(1, 0.76, 0.56), low).multiplyScalar(0.9), 0.6);
-    SKY.uZen.value.copy(zen); SKY.uHor.value.copy(hor); SKY.uLit.value.copy(mix(mix(C(1.15, 1.13, 1.1), C(1.25, 0.86, 0.6), low), dull.clone().multiplyScalar(1.45), g)); SKY.uDark.value.copy(mix(mix(C(0.46, 0.53, 0.62), C(0.42, 0.33, 0.4), low), dull.clone().multiplyScalar(0.62), g));
+    SKY.uZen.value.copy(zen); SKY.uHor.value.copy(hor); SKY.uLit.value.copy(mix(mix(C(1.15, 1.13, 1.1), C(1.25, 0.86, 0.6), low), dull.clone().multiplyScalar(1.45), g)); SKY.uDark.value.copy(mix(mix(C(0.36, 0.43, 0.54), C(0.36, 0.33, 0.4), low), dull.clone().multiplyScalar(0.62), g));
     SKY.uCover.value = weather.cover; SKY.uGrey.value = g; SKY.uHaze.value = weather.haze; SKY.uWind.value.set(weather.wind * 0.5 + 2, weather.wind + 1); this.fog.color.copy(hor); this.fog.density = Math.sqrt(weather.haze) * 0.028 + weather.haze * 0.25; this.sun.color.copy(this.color); this.sunDir = s.clone();
     const old = this.env; this.env = this.pm.fromScene(this.bakeScene, 0, 0.1, 100); this.scene.environment = this.env.texture; this.scene.environmentIntensity = 0.95; if (old) old.dispose(); this.rain.visible = weather.rain > 0; this.rainU.uAmt.value = weather.rain; this.bolt = 3;
   }
