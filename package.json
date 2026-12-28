@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test test/engine.test.cjs"
+    "test": "node --test test/engine.test.cjs test/surf.test.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

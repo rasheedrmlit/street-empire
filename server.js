@@ -12,6 +12,9 @@ app.use(compression());
 app.use('/fonts', express.static(pub('fonts'), { maxAge: '30d' }));
 app.use('/vendor/three', express.static(path.join(three, 'build'), { maxAge: '1d' }));
 app.use('/vendor/three-addons', express.static(path.join(three, 'examples/jsm'), { maxAge: '1d' }));
+// Groundswell, the surfing game at /surf/, loads three from its own folder so it can also be hosted alone
+app.use('/surf/vendor/three', express.static(path.join(three, 'build'), { maxAge: '1d' }));
+app.use('/surf/vendor/addons', express.static(path.join(three, 'examples/jsm'), { maxAge: '1d' }));
 app.use(express.static(pub()));
 
 app.listen(PORT, () => {
