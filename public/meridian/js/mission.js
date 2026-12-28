@@ -1,24 +1,27 @@
-// Objectives and health rules.
-export const PLANT_SECONDS = 4, DEFEND_SECONDS = 90, WAVES = 3, WAVE_GAP = 28;
-export const PHASES = ['clear', 'plant', 'defend', 'extract', 'won'];
-
+// Objectives and health rules. An operation is a list of steps; see ops.js.
+export const REST = 12;
 export class Mission {
-  constructor(phase = 'clear') { this.phase = phase; this.plant = 0; this.left = DEFEND_SECONDS; this.waves = phase === 'extract' ? WAVES : 0; }
-  get over() { return this.phase === 'won' || this.phase === 'lost'; }
-  /** Returns the number of a counterattack wave to send now, or -1. */
+  constructor(steps, index = 0) { this.steps = steps; this.index = index; this.state = 'play'; this.enter(); }
+  enter() { const s = this.step; this.done = 0; this.time = 0; this.sent = 0; this.left = s.seconds && s.kind === 'hold' ? s.seconds : s.limit || 0; this.rest = 5; this.wave = 0; }
+  get step() { return this.steps[this.index]; }
+  get phase() { return this.state === 'play' ? this.step.id : this.state; }
+  get over() { return this.state !== 'play'; }
+  /** s: { dead, near, use, alive }. Returns waves to send now: scripted ones, or { n } in endless mode. */
   update(dt, s) {
-    if (this.over) return -1;
-    if (s.dead) { this.failedAt = this.phase; this.phase = 'lost'; return -1; }
-    if (this.phase === 'clear') { if (!s.checkpointAlive) this.phase = 'plant'; }
-    else if (this.phase === 'plant') { this.plant = s.nearRadar && s.use ? this.plant + dt : 0; if (this.plant >= PLANT_SECONDS) this.phase = 'defend'; }
-    else if (this.phase === 'defend') {
-      this.left = Math.max(0, this.left - dt);
-      if (this.waves < WAVES && DEFEND_SECONDS - this.left >= this.waves * WAVE_GAP) return this.waves++;
-      if (!this.left) this.phase = 'extract';
-    } else if (this.phase === 'extract' && s.atExit) this.phase = 'won';
-    return -1;
+    if (this.over) return [];
+    const q = this.step, out = []; if (s.dead) { this.state = 'lost'; return out; }
+    this.time += dt; while (q.waves && this.sent < q.waves.length && this.time >= q.waves[this.sent].t) out.push(q.waves[this.sent++]);
+    if (this.left) this.left = Math.max(0, this.left - dt);
+    let next = false;
+    if (q.kind === 'clear') next = !s.alive; else if (q.kind === 'use') { this.done = s.near && s.use ? this.done + dt : 0; next = this.done >= q.seconds; }
+    else if (q.kind === 'hold') next = !this.left; else if (q.kind === 'reach') { next = s.near; if (!next && q.limit && !this.left) this.state = 'lost'; }
+    else if (q.kind === 'endless') { if (s.alive) this.rest = REST; else if ((this.rest -= dt) <= 0) { this.rest = REST; out.push({ n: ++this.wave }); } }
+    if (next) { if (this.index === this.steps.length - 1) this.state = 'won'; else { this.index++; this.enter(); } }
+    return out;
   }
 }
+/** The crowd for one endless wave: more of them each time, with heavier weapons mixed in. */
+export const crowd = (n) => Array.from({ length: Math.min(18, 3 + n) }, (_, i) => (n > 1 && i % 5 === 3 ? 'pkp' : n > 2 && i % 7 === 5 ? 'svd' : 'ak12'));
 
 export class Vitals {
   constructor(max = 100, delay = Infinity, rate = 0) { this.max = this.hp = max; this.delay = delay; this.rate = rate; this.since = 99; }

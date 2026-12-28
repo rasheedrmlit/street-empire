@@ -10,6 +10,7 @@ const ROUNDS = {
 };
 export const WEAPONS = {
   m4: { name: 'M4A1', round: ROUNDS.m855a1, kg: 3.4, rpm: 800, auto: true, mag: 30, reserve: 210, moa: 3, damage: 36, reload: 2.3, hip: 2.2, fov: 52, zero: 100 },
+  m4s: { name: 'M4A1 SD', round: ROUNDS.m855a1, kg: 3.9, rpm: 800, auto: true, mag: 30, reserve: 210, moa: 3, damage: 36, reload: 2.3, hip: 2.2, fov: 52, zero: 100, quiet: true },
   m249: { name: 'M249', round: ROUNDS.m855a1, kg: 10, rpm: 800, auto: true, mag: 200, reserve: 400, moa: 5, damage: 36, reload: 5.5, hip: 4, fov: 58, zero: 100 },
   m110: { name: 'M110A1', round: ROUNDS.m118lr, kg: 5, rpm: 300, auto: false, mag: 20, reserve: 80, moa: 1, damage: 75, reload: 2.8, hip: 5, fov: 14, zero: 200, scope: true },
   m17: { name: 'M17', round: ROUNDS.m1152, kg: 1, rpm: 420, auto: false, mag: 17, reserve: 68, moa: 5, damage: 34, reload: 1.6, hip: 1.8, fov: 62, zero: 25, pistol: true },
@@ -17,10 +18,9 @@ export const WEAPONS = {
   pkp: { name: 'PKP', round: ROUNDS.lps, kg: 10.5, rpm: 700, auto: true, mag: 100, reserve: 9999, moa: 4, damage: 22, reload: 7 },
   svd: { name: 'SVD', round: ROUNDS.n1, kg: 4.6, rpm: 120, auto: false, mag: 10, reserve: 9999, moa: 1.5, damage: 45, reload: 3 },
 };
-export const LOADOUT = ['m4', 'm249', 'm110', 'm17'];
-// focus: how many enemies may fire accurately at the player at once.
+// focus: how many enemies may fire accurately at the player at once. frags: seconds between enemy grenades.
 export const DIFFICULTY = {
-  recruit: { name: 'Recruit', damage: .38, error: 1.9, focus: 1 },
-  regular: { name: 'Regular', damage: .6, error: 1.4, focus: 2 },
-  veteran: { name: 'Veteran', damage: 1, error: 1, focus: 4 },
+  recruit: { name: 'Recruit', damage: .38, error: 1.9, focus: 1, frags: 30 },
+  regular: { name: 'Regular', damage: .6, error: 1.4, focus: 2, frags: 18 },
+  veteran: { name: 'Veteran', damage: 1, error: 1, focus: 4, frags: 11 },
 };

@@ -41,14 +41,16 @@ export class Soldier {
     this.triggers(dt, this.sees && Math.abs(wrap(a - this.yaw)) < .3 && this.crouch < .4 && (walking ? near : this.peeking));
     if (this.arms.update(dt, (spec) => this.shoot(spec))) s.emit('reload', { p: this.pos });
   }
-  far() { const p = this.sim.player.pos; return Math.hypot(p.x - this.pos.x, p.z - this.pos.z); }
+  /** Where a squadmate belongs: with the player, or where they were sent. */
+  get home() { return this.sim.order || this.sim.player.pos; }
+  far() { const p = this.team === 'us' ? this.home : this.sim.player.pos; return Math.hypot(p.x - this.pos.x, p.z - this.pos.z); }
   stance(dt) { const want = this.wantCrouch && !this.path.length ? 1 : 0; this.crouch += Math.max(-dt * 3.6, Math.min(dt * 3.6, want - this.crouch)); }
 
   search() {
-    const s = this.sim, eye = this.eye; let best = null, bd = 1e9;
+    const s = this.sim, eye = this.eye; let best = null, bd = 1e9; const dim = this.team === 'us' ? 1 : s.op.sight * (s.dark ? .65 : 1) * (this.alert && s.op.sight < 1 ? 1.5 : 1);
     for (const f of s.foes(this.team)) {
       const d = Math.hypot(f.pos.x - eye.x, f.pos.z - eye.z), score = d * (f === s.player ? .8 : 1) * (f === this.target ? .8 : 1);
-      if (d > 110 || score > bd) continue;
+      if (d > 110 * dim || score > bd) continue;
       if (!this.alert) { const c = Math.cos(wrap(Math.atan2(f.pos.z - eye.z, f.pos.x - eye.x) - this.yaw)); if (c < (this.team === 'us' ? -.2 : .4)) continue; if (this.team === 'us' && (d > 55 || !f.alert)) continue; }
       if (s.clear(eye, f.eye)) { best = f; bd = score; }
     }
@@ -56,11 +58,11 @@ export class Soldier {
     if (this.alert) return;
     // Distant intruders take longer to notice, and crouching helps
     this.spot = best ? this.spot + .15 : 0; const d = best ? Math.hypot(best.pos.x - eye.x, best.pos.z - eye.z) : 0;
-    if (best && this.spot > (this.team === 'us' ? .3 : (.45 + d * .028) * (best.low ? 1.7 : 1))) { this.notice(best.pos); if (this.team === 'kar') s.noise(best.pos, 25, this.pos); }
+    if (best && this.spot > (this.team === 'us' ? .3 : (.45 + d * .028) / dim * (best.low ? 1.7 : 1))) { this.notice(best.pos); if (this.team === 'kar') s.noise(best.pos, s.op.sight < 1 ? 16 : 25, this.pos); }
   }
 
   follow() {
-    const p = this.sim.player, back = this.slot ? 2.6 : 3.4, side = this.slot ? 2.4 : -2.4, c = Math.cos(p.yaw), n = Math.sin(p.yaw), goal = { x: p.pos.x - c * back - n * side, z: p.pos.z - n * back + c * side };
+    const o = this.sim.order, p = o ? { pos: o, yaw: o.yaw, low: true } : this.sim.player, back = o ? .4 : this.slot ? 2.6 : 3.4, side = (this.slot ? 1 : -1) * (o ? 1.5 : 2.4), c = Math.cos(p.yaw), n = Math.sin(p.yaw), goal = { x: p.pos.x - c * back - n * side, z: p.pos.z - n * back + c * side };
     const d = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
     if (this.repath <= 0 && d > (this.path.length ? 1.5 : 3.2)) { this.repath = .7; this.path = this.sim.nav.path(this.pos.x, this.pos.z, goal.x, goal.z).slice(1); }
     const going = this.walk(d > 9 ? 6 : 3.8); this.wantCrouch = !going && p.low; this.arms.trigger = false;
@@ -84,7 +86,7 @@ export class Soldier {
   }
 
   fight(dt) {
-    if ((this.cycle -= dt) > 0) return; const r = this.sim.rnd;
+    if ((this.cycle -= dt) > 0) return; const r = this.sim.rnd; if (this.weapon === 'ak12' && this.team === 'kar' && this.sim.lob(this)) { this.cycle = 1.2; return; }
     if (this.peeking || !this.peeks) { this.peeking = false; this.wantCrouch = true; this.cycle = .7 + r() * 1.1; this.peeks++; }
     else if (this.peeks > (this.lastSeen > 4 ? 1 : this.weapon === 'ak12' ? 3 : 6)) this.relocate();
     else { this.peeking = true; this.wantCrouch = false; this.cycle = 1.6 + r() * 1.6; }
@@ -93,7 +95,7 @@ export class Soldier {
   relocate() {
     const s = this.sim, me = this.pos, k = this.known, eye = { x: k.x, y: 1.6, z: k.z }, range = Math.hypot(k.x - me.x, k.z - me.z); this.peeks = 0; this.peeking = false;
     let a = me, radius = 14;
-    if (this.team === 'us') { a = s.player.pos; radius = 11; } else if (range > 20 && (this.weapon === 'ak12' || this.lastSeen > 4)) {
+    if (this.team === 'us') { a = this.home; radius = 11; } else if (range > 20 && (this.weapon === 'ak12' || this.lastSeen > 4)) {
       // Bound forward along the walkable route, further when nobody is in sight
       const way = s.nav.path(me.x, me.z, k.x, k.z); a = way[Math.min(way.length - 1, this.lastSeen > 4 ? 18 : 11)] || me; radius = 9;
     }

@@ -1,28 +1,30 @@
 // The whole game with no graphics: player, bullets, soldiers, loose objects and mission. The renderer reads its state and events.
 import { Box, Body as Rigid, Material, ContactMaterial, SAPBroadphase, Vec3, World } from 'cannon-es';
 import { MAX_STEP, damage, penetrate, recoil, ricochets, solveAim, stepBullet } from './ballistics.js';
-import { CHECKPOINT, COMPOUND, EXIT, Nav, RADAR, START, buildLayout, clearLine, rayBox, wave } from './layout.js';
-import { Mission, Vitals } from './mission.js';
+import { Nav, clearLine, rayBox } from './layout.js';
+import { OPS } from './ops.js';
+import { Mission, Vitals, crowd } from './mission.js';
 import { Arms } from './guns.js';
 import { Soldier } from './soldier.js';
-import { DIFFICULTY, LOADOUT } from './weapons.js';
+import { DIFFICULTY } from './weapons.js';
 
 const RAD = Math.PI / 180, STAND = 1.65, CROUCH = 1.0, RADIUS = .35, WIND = { x: 0, y: 0, z: 2 };
-const STARTS = { clear: START, plant: { x: 58, z: 3 }, defend: { x: 110, z: 10 }, extract: { x: 122, z: 6 } };
+const CROWD = 9, POINTS = { kill: 100, head: 50, melee: 50, blast: 25, wave: 250 };
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), approach = (v, to, step) => v + clamp(to - v, -step, step);
 
 export class Sim {
-  constructor({ phase = 'clear', difficulty = 'regular', rnd = Math.random } = {}) {
-    this.rnd = rnd; this.level = DIFFICULTY[difficulty]; this.boxes = buildLayout(); this.nav = new Nav(this.boxes); this.events = []; this.bullets = []; this.grenades = []; this.soldiers = []; this.time = 0;
-    this.solid = this.boxes.filter((b) => !b.loose); this.mission = new Mission(phase); this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
-    this.physics(); const at = STARTS[phase];
+  constructor({ op = 'port', step = 0, endless = false, difficulty = 'regular', rnd = Math.random } = {}) {
+    const O = this.op = OPS[op]; this.endless = endless; this.score = 0; this.dark = false; this.order = null; this.waiting = []; this.fragCool = 8; this.ammoCool = 0;
+    this.rnd = rnd; this.level = DIFFICULTY[difficulty]; this.boxes = O.build(); this.nav = new Nav(this.boxes, O); this.events = []; this.bullets = []; this.grenades = []; this.soldiers = []; this.time = 0;
+    this.solid = this.boxes.filter((b) => !b.loose); this.mission = new Mission(endless ? [{ id: 'endless', kind: 'endless', goal: 'Hold out as long as you can', lost: 'Overrun.' }] : O.steps, step); this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
+    this.physics(); const at = endless ? O.endless.start : this.mission.step.start || O.start;
     this.player = {
-      team: 'us', pos: { x: at.x, y: 0, z: at.z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, height: STAND, aim: 0, crouched: false, sprinting: false, sliding: 0, ground: true, step: 0, recover: 0, frags: 3, use: false,
-      vitals: new Vitals(100, 4, 35), arms: new Arms(LOADOUT), get dead() { return this.vitals.dead; }, get out() { return this.dead; }, get low() { return this.crouched; }, get eye() { return { x: this.pos.x, y: this.pos.y + this.height, z: this.pos.z }; }
+      team: 'us', pos: { x: at.x, y: 0, z: at.z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, height: STAND, aim: 0, crouched: false, sprinting: false, sliding: 0, ground: true, step: 0, recover: 0, frags: 3, use: false, melee: 0, camp: 0, anchor: { x: at.x, z: at.z },
+      vitals: new Vitals(100, 4, 35), arms: new Arms(O.loadout), get dead() { return this.vitals.dead; }, get out() { return this.dead; }, get low() { return this.crouched; }, get eye() { return { x: this.pos.x, y: this.pos.y + this.height, z: this.pos.z }; }
     };
-    const add = (list, checkpoint) => list.forEach(([x, z, w]) => this.soldiers.push(new Soldier(this, 'kar', x, z, w, { checkpoint })));
-    if (phase === 'clear') add(CHECKPOINT, true); if (phase === 'clear' || phase === 'plant') add(COMPOUND, false);
-    this.soldiers.push(new Soldier(this, 'us', at.x - 2, at.z - 2, 'm4', { name: 'Cole', slot: 0 }), new Soldier(this, 'us', at.x - 2, at.z + 2, 'm249', { name: 'Reyes', slot: 1 }));
+    if (!endless) for (const [group, g] of Object.entries(O.groups)) if (step <= g.until) for (const [x, z, w] of g.list) this.soldiers.push(new Soldier(this, 'kar', x, z, w, { group }));
+    this.soldiers.push(new Soldier(this, 'us', at.x - 2, at.z - 2, O.loadout[0], { name: 'Cole', slot: 0 }), new Soldier(this, 'us', at.x - 2, at.z + 2, 'm249', { name: 'Reyes', slot: 1 }));
+    if (!endless) for (const s of O.steps.slice(0, step)) { if (s.effect === 'dark') this.dark = true; if (s.effect === 'blast') this.wreckTarget(); }
   }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   say(who, text) { this.emit('say', { who, text }); }
@@ -66,7 +68,7 @@ export class Sim {
   // ---- Bullets ----------------------------------------------------------------
   fire(spec, o, d, shooter) {
     const mine = shooter === this.player; this.bullets.push({ r: spec.round, dmg: spec.damage * (shooter.team === 'kar' ? this.level.damage : mine ? 1 : .45), p: { ...o }, v: { x: d.x * spec.round.mps, y: d.y * spec.round.mps, z: d.z * spec.round.mps }, age: 0, team: shooter.team, mine, shooter, from: { x: shooter.pos.x, y: 1.5, z: shooter.pos.z }, skip: [], warned: [], id: this.shotId = (this.shotId || 0) + 1 });
-    this.emit('shot', { shooter, weapon: spec, mine, p: { ...o }, d }); if (shooter.team === 'us') this.noise(shooter.pos, 65);
+    this.emit('shot', { shooter, weapon: spec, mine, p: { ...o }, d }); if (shooter.team === 'us') this.noise(shooter.pos, spec.quiet ? 16 : 65);
   }
   updateBullets(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i--) { const b = this.bullets[i]; b.last = { ...b.p }; let left = dt, live = true; while (live && left > 1e-6) { const h = Math.min(left, MAX_STEP); left -= h; live = this.advance(b, h); } if (!live) { b.done = true; this.bullets.splice(i, 1); this.emit('trail', { b }); } }
@@ -105,30 +107,35 @@ export class Sim {
     else if (!b.warned.length && !this.player.dead) { const q = pass(this.player, 2.2); if (q) { b.warned.push(1); this.emit('whiz', { p: { ...b.p }, q }); } }
   }
   hurt(who, hp, d, by, head) {
-    if (who.out || this.mission.phase === 'won') return; who.vitals.hit(hp);
+    if (who.out || this.mission.state === 'won') return; who.vitals.hit(hp);
     if (who === this.player) { this.emit('hurt', { from: by.from, hp }); if (who.dead) { who.arms.trigger = false; this.emit('died'); } return; }
     who.flinch = 1; if (who.team === 'us') { if (who.dead) { who.vitals.hp = 1; who.down = 9; this.say(who.name, "I'm hit! Give me a second."); } return; }
     if (by.mine) { this.stats.hits++; this.emit('mark', { kill: who.dead, head }); }
-    if (who.dead) { who.arms.trigger = false; who.vel.x = d.x * 1.6; who.vel.z = d.z * 1.6; who.fallSide = this.rnd() < .5 ? -1 : 1; if (by.mine) { this.stats.kills++; if (head) this.stats.heads++; } this.emit('kill', { who, mine: by.mine, head }); this.noise(by.from, 18, who.pos); } else who.notice(by.from);
+    if (who.dead) { who.arms.trigger = false; who.vel.x = d.x * 1.6; who.vel.z = d.z * 1.6; who.fallSide = this.rnd() < .5 ? -1 : 1; if (by.mine) { this.stats.kills++; if (head) this.stats.heads++; const n = POINTS.kill + (head ? POINTS.head : by.melee ? POINTS.melee : by.blast ? POINTS.blast : 0); this.score += n; this.emit('points', { n, why: head ? 'Head shot' : by.melee ? 'Knife' : by.blast ? 'Grenade' : 'Enemy down' }); } this.emit('kill', { who, mine: by.mine, head }); this.noise(by.from, by.melee ? 5 : 18, who.pos); } else who.notice(by.from);
   }
 
   // ---- Grenades: M67, 400 g, 4.5 s fuse, 5 m lethal, 15 m casualty radius -------
   throwFrag() { const p = this.player, f = this.forward(p.yaw, p.pitch), e = p.eye; p.frags--; this.grenades.push({ p: { x: e.x + f.x * .4, y: e.y, z: e.z + f.z * .4 }, v: { x: f.x * 17 + p.vel.x, y: f.y * 17 + 3.2, z: f.z * 17 + p.vel.z }, fuse: 4.5, spin: 0 }); this.emit('throw'); }
   updateGrenades(dt) {
     for (let i = this.grenades.length - 1; i >= 0; i--) {
-      const g = this.grenades[i]; g.fuse -= dt; g.v.y -= 9.81 * dt; let left = dt; g.spin += dt * Math.hypot(g.v.x, g.v.z) * 2;
+      const g = this.grenades[i]; g.fuse -= dt; g.v.y -= 9.81 * dt; if (g.low) { const k = Math.exp(-2.6 * dt); g.v.x *= k; g.v.z *= k; } let left = dt; g.spin += dt * Math.hypot(g.v.x, g.v.z) * 2;
       for (let k = 0; k < 3 && left > 1e-5; k++) {
         const s = Math.hypot(g.v.x, g.v.y, g.v.z); if (s < .02) break; const d = { x: g.v.x / s, y: g.v.y / s, z: g.v.z / s }, h = this.ray(g.p, d, s * left + .05);
         if (!h) { for (const a of ['x', 'y', 'z']) g.p[a] += g.v[a] * left; break; }
         const go = Math.max(0, h.t - .05); for (const a of ['x', 'y', 'z']) g.p[a] += d[a] * go; left -= go / s; const n = { x: h.nx, y: h.ny, z: h.nz }, vn = g.v.x * n.x + g.v.y * n.y + g.v.z * n.z;
-        if (vn < -1.2) this.emit('clink', { p: { ...g.p }, v: -vn }); const e = vn < -1 ? .38 : 0; for (const a of ['x', 'y', 'z']) g.v[a] = (g.v[a] - vn * n[a]) * (n.y > .5 ? .8 : .9) - vn * e * n[a];
+        if (n.y > .5 && vn > -1.5) g.low = true; if (vn < -1.2) this.emit('clink', { p: { ...g.p }, v: -vn }); const e = vn < -1 ? .38 : 0; for (const a of ['x', 'y', 'z']) g.v[a] = (g.v[a] - vn * n[a]) * (n.y > .5 ? .55 : .85) - vn * e * n[a];
       }
-      if (g.fuse <= 0) { this.grenades.splice(i, 1); this.explode(g.p, 150, 15, 11, true); }
+      if (g.fuse <= 0) { this.grenades.splice(i, 1); this.explode(g.p, 150, 15, 11, !g.foe, g.foe); }
     }
   }
-  explode(at, power, radius, push, mine) {
-    const p = { x: at.x, y: at.y + .15, z: at.z }; this.emit('explode', { p, big: power > 200 }); this.noise(p, 50); const by = { from: p, mine };
-    for (const s of [this.player, ...this.soldiers]) { const e = s.eye, d = { x: e.x - p.x, y: e.y - .6 - p.y, z: e.z - p.z }, l = Math.hypot(d.x, d.y, d.z); if (l > radius || s.dead || !(this.clear(p, e) || this.clear(p, { x: e.x, y: e.y - .8, z: e.z }))) continue; const f = l < 5 ? 1 : ((radius - l) / (radius - 5)) ** 2; if (s.team === 'us' && s !== this.player && !mine) continue; this.hurt(s, power * f * (s !== this.player ? 1 : mine ? .8 : .25), { x: d.x / l * 3, y: 0, z: d.z / l * 3 }, by, false); }
+  /** An enemy lobs a grenade at someone who has stayed put too long. */
+  lob(who) {
+    const p = this.player, x = who.known.x - who.pos.x, z = who.known.z - who.pos.z, d = Math.hypot(x, z); if (this.fragCool > 0 || p.camp < 5 || p.dead || who.target !== p || who.lastSeen > 6 || d < 12 || d > 32) return false;
+    const T = 1.15 + d / 28, short = (d - 3) / d, e = who.eye, r = () => (this.rnd() - .5) * 2.6; this.fragCool = this.level.frags * (.8 + this.rnd() * .5); this.grenades.push({ p: { x: e.x + x / d * .5, y: e.y + .3, z: e.z + z / d * .5 }, v: { x: (x * short + r()) / T, y: (.5 * 9.81 * T * T - e.y - .3) / T, z: (z * short + r()) / T }, fuse: T + 1.9, spin: 0, foe: true }); this.emit('throw', { p: e }); this.say(this.rnd() < .5 ? 'Cole' : 'Reyes', 'Grenade! Move!'); return true;
+  }
+  explode(at, power, radius, push, mine, foe) {
+    const p = { x: at.x, y: at.y + .15, z: at.z }; this.emit('explode', { p, big: power > 200 }); this.noise(p, 50); const by = { from: p, mine, blast: true };
+    for (const s of [this.player, ...this.soldiers]) { const e = s.eye, d = { x: e.x - p.x, y: e.y - .6 - p.y, z: e.z - p.z }, l = Math.hypot(d.x, d.y, d.z); if (l > radius || s.dead || !(this.clear(p, e) || this.clear(p, { x: e.x, y: e.y - .8, z: e.z }))) continue; const f = l < 5 ? 1 : ((radius - l) / (radius - 5)) ** 2; if (s.team === 'us' && s !== this.player && !mine) continue; this.hurt(s, power * f * (s !== this.player ? 1 : mine ? .8 : foe ? .3 + .45 * this.level.damage : .25), { x: d.x / l * 3, y: 0, z: d.z / l * 3 }, by, false); }
     this.blast(p, 8, push);
   }
 
@@ -149,18 +156,20 @@ export class Sim {
   spread() { const p = this.player, s = p.arms.spec; return lerp(s.hip * (p.crouched ? .7 : 1) * (1 + Math.hypot(p.vel.x, p.vel.z) / 6) * (p.ground ? 1 : 1.6), s.moa / 120, p.aim); }
   updatePlayer(dt, i) {
     const p = this.player, a = p.arms, s = a.spec, handling = clamp(1.1 - s.kg * .03, .75, 1.1); p.vitals.update(dt); p.use = !!i.use && !p.dead; if (p.dead) { p.height = approach(p.height, .35, dt * 2.4); p.aim = 0; return; }
+    if (i.assist) this.assist(dt, i);
     p.yaw += i.turn || 0; p.pitch = clamp(p.pitch + (i.look || 0), -1.5, 1.5);
     if (i.crouch) { if (p.sprinting && p.ground && !p.crouched) { p.sliding = .75; this.emit('slide'); } p.crouched = !p.crouched; }
     const mx = i.x || 0, mz = i.y || 0, ml = Math.hypot(mx, mz), aiming = i.aim && !a.reloading && !a.raise; if (i.sprint && mz > .3 && p.crouched && !p.sliding) p.crouched = false; p.sprinting = !!i.sprint && mz > .3 && !aiming && !i.fire && !p.crouched && !p.use; p.sliding = Math.max(0, p.sliding - dt);
-    let speed = (p.sliding ? 7.6 * (p.sliding / .75) + 1.5 : p.crouched ? 2.3 : aiming ? 2.7 : p.sprinting ? 7.1 : 4.7) * handling; if (p.use && this.nearRadar()) speed = 0; const c = Math.cos(p.yaw), n = Math.sin(p.yaw), k = ml > 1 ? 1 / ml : 1, fx = (c * mz - n * mx) * k * speed, fz = (n * mz + c * mx) * k * speed, grip = p.ground ? (p.sliding ? 3 : 14) : 2.5, e = 1 - Math.exp(-grip * dt); p.vel.x += (fx - p.vel.x) * e; p.vel.z += (fz - p.vel.z) * e;
+    let speed = (p.sliding ? 7.6 * (p.sliding / .75) + 1.5 : p.crouched ? 2.3 : aiming ? 2.7 : p.sprinting ? 7.1 : 4.7) * handling; if (p.use && this.usable()) speed = 0; const c = Math.cos(p.yaw), n = Math.sin(p.yaw), k = ml > 1 ? 1 / ml : 1, fx = (c * mz - n * mx) * k * speed, fz = (n * mz + c * mx) * k * speed, grip = p.ground ? (p.sliding ? 3 : 14) : 2.5, e = 1 - Math.exp(-grip * dt); p.vel.x += (fx - p.vel.x) * e; p.vel.z += (fz - p.vel.z) * e;
     if (i.jump && p.ground) { const top = this.ledge(p.pos, p.yaw); p.vel.y = Math.sqrt(2 * 9.81 * (top ? top + .12 : .62)); if (top) { p.vel.x += c * 2; p.vel.z += n * 2; } p.ground = false; p.crouched = false; this.emit('jump'); }
     const before = { ...p.pos }; p.vel.y -= 9.81 * 1.25 * dt; p.pos.y += p.vel.y * dt; const floor = this.slide(p.pos, p.vel, dt, RADIUS, p.height + .12);
     if (p.pos.y <= floor && p.vel.y <= 0) { if (!p.ground && p.vel.y < -3) this.emit('land', { v: -p.vel.y }); p.pos.y = floor; p.vel.y = 0; p.ground = true; } else if (p.pos.y > floor + .05) p.ground = false; else if (p.ground) p.pos.y = floor;
     const moved = Math.hypot(p.pos.x - before.x, p.pos.z - before.z); if (p.ground && !p.sliding) { p.step += moved; if (p.step > (p.sprinting ? 1.9 : 1.35)) { p.step = 0; this.emit('step', { run: p.sprinting, quiet: p.crouched }); if (p.sprinting) this.noise(p.pos, 7); } }
     p.moved = (p.moved || 0) + (p.ground ? moved : 0); this.pusher.position.set(p.pos.x, p.pos.y + .85, p.pos.z); this.pusher.velocity.set(p.vel.x, 0, p.vel.z);
     p.height = approach(p.height, p.crouched ? CROUCH : STAND, dt * 4.2); p.aim = approach(p.aim, aiming ? 1 : 0, dt * 5.2 * handling);
-    if (i.weapon != null && a.equip(i.weapon)) this.emit('swap'); if (i.reload && a.reload()) this.emit('reload', { mine: true }); if (i.frag && p.frags > 0) this.throwFrag();
-    if (i.fire && !this.held && a.gun.loaded === 0) this.emit('empty'); if (i.fire !== this.held) { a.trigger = !!i.fire; this.held = i.fire; } if (!i.fire) a.trigger = false; if (p.use && this.nearRadar()) a.trigger = false;
+    if (i.weapon != null && a.equip(i.weapon)) this.emit('swap'); if (i.reload && a.reload()) this.emit('reload', { mine: true }); if (i.frag && p.frags > 0) this.throwFrag(); p.melee = Math.max(0, p.melee - dt); if (i.melee && !p.melee) this.knife(); if (i.order) this.command();
+    if (Math.hypot(p.pos.x - p.anchor.x, p.pos.z - p.anchor.z) > 4) { p.anchor = { x: p.pos.x, z: p.pos.z }; p.camp = 0; } else p.camp += dt;
+    if (i.fire && !this.held && a.gun.loaded === 0) this.emit('empty'); if (i.fire !== this.held) { a.trigger = !!i.fire; this.held = i.fire; } if (!i.fire) a.trigger = false; if (p.melee > .3 || p.use && this.usable()) a.trigger = false;
     if (a.update(dt, (spec) => this.playerShot(spec))) this.emit('reload', { mine: true });
     const back = p.recover * Math.min(1, 6 * dt); p.recover -= back; p.pitch -= back;
   }
@@ -169,28 +178,60 @@ export class Sim {
     // Kick is the real momentum of the round and its gas, divided by the weight of the weapon
     const k = recoil(s.round, s.kg) * .27 * RAD * (p.crouched ? .75 : 1); p.pitch = Math.min(1.5, p.pitch + k); p.yaw += (this.rnd() - .5) * .7 * k; p.recover += k * .6;
   }
-  nearRadar() { return this.mission.phase === 'plant' && Math.hypot(this.player.pos.x - RADAR.x, this.player.pos.z - RADAR.z) < RADAR.r; }
+  near() { const q = this.mission.step, p = this.player.pos; return !!q.r && !this.mission.over && Math.hypot(p.x - q.at.x, p.z - q.at.z) < q.r; }
+  /** What the use key would do here: 'step', 'ammo' or null. */
+  usable() {
+    if (this.mission.step.kind === 'use' && this.near()) return 'step'; const p = this.player; if (this.ammoCool > 0 || p.arms.guns.every((g) => g.reserve >= g.spec.reserve) && p.frags >= 3) return null;
+    return this.boxes.some((b) => b.ammo && Math.hypot(b.x - p.pos.x, b.z - p.pos.z) < 2.2) ? 'ammo' : null;
+  }
+  resupply(dt) {
+    this.ammoCool = Math.max(0, this.ammoCool - dt); const p = this.player; p.stock = p.use && this.usable() === 'ammo' ? (p.stock || 0) + dt : 0; if (p.stock < 1) return;
+    p.stock = 0; this.ammoCool = 20; p.frags = 3; for (const g of p.arms.guns) g.reserve = g.spec.reserve; this.emit('resupply');
+  }
+  knife() {
+    const p = this.player, f = this.forward(p.yaw, 0); p.melee = .7; p.arms.reloading = 0; let best = null, bd = 2.3; for (const s of this.foes('us')) { const x = s.pos.x - p.pos.x, z = s.pos.z - p.pos.z, d = Math.hypot(x, z); if (d < bd && (x * f.x + z * f.z) / (d || 1) > .72 && this.clear(p.eye, s.eye)) { best = s; bd = d; } }
+    this.emit('melee', { hit: !!best }); if (best) { this.emit('flesh', { p: { x: best.pos.x, y: 1.3, z: best.pos.z }, d: f }); this.hurt(best, 200, f, { from: { ...p.pos }, mine: true, melee: true }, false); }
+  }
+  /** Send the squad to where the player is looking, or call them back. */
+  command() {
+    if (this.order) { this.order = null; this.say('Cole', 'Back on you.'); this.emit('order'); return; } const p = this.player, h = this.ray(p.eye, this.forward(p.yaw, p.pitch), 70), e = p.eye, f = this.forward(p.yaw, p.pitch); if (!h) return;
+    const c = this.nav.center(this.nav.open(e.x + f.x * h.t + h.nx * .8, e.z + f.z * h.t + h.nz * .8)); this.order = { ...c, yaw: p.yaw }; for (const s of this.soldiers) if (s.team === 'us') { s.repath = 0; s.path = []; } this.say('Cole', 'Moving up.'); this.emit('order');
+  }
+  /** Slow the view across a target and lean gently towards it. For thumbs, never for a mouse. */
+  assist(dt, i) {
+    const p = this.player, e = p.eye, wide = .11 - .05 * p.aim; let best = null, ba = wide; for (const s of this.foes('us')) { const x = s.pos.x - e.x, z = s.pos.z - e.z, d = Math.hypot(x, z); if (d > 75) continue; const a = Math.atan2(z, x) - p.yaw, t = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(t) < ba) { const h = Math.atan2(s.eye.y - .25 - e.y, d) - p.pitch; if (Math.abs(h) < wide) { best = [t, h, s]; ba = Math.abs(t); } } }
+    if (!best || !this.clear(e, best[2].eye)) return; const live = i.fire || p.aim > .3 || Math.hypot(i.turn || 0, i.look || 0) > 1e-4 ? i.assist : 0, k = 1 - .45 * i.assist, pull = Math.min(1, dt * 3.2) * live; i.turn = (i.turn || 0) * k + best[0] * pull; i.look = (i.look || 0) * k + best[1] * pull;
+  }
 
   step(dt, input = {}) {
     dt = Math.min(dt, .05); this.time += dt; this.updatePlayer(dt, input); for (const s of this.soldiers) s.update(dt);
     // Keep living soldiers from standing inside each other
     for (let i = 0; i < this.soldiers.length; i++) for (let j = i + 1; j < this.soldiers.length; j++) { const a = this.soldiers[i], b = this.soldiers[j]; if (a.dead || b.dead) continue; const x = b.pos.x - a.pos.x, z = b.pos.z - a.pos.z, d = Math.hypot(x, z); if (d < .75 && d > .001) { const k = (.75 - d) / d * .25; a.pos.x -= x * k; a.pos.z -= z * k; b.pos.x += x * k; b.pos.z += z * k; } }
-    this.updateBullets(dt); this.updateGrenades(dt); this.world.step(1 / 60, dt, 3); this.updateMission(dt);
+    this.fragCool -= dt; this.resupply(dt); this.updateBullets(dt); this.updateGrenades(dt); this.world.step(1 / 60, dt, 3); this.updateMission(dt); if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.destroyTarget();
   }
+  spawn(x, z, w) { const s = new Soldier(this, 'kar', x, z, w); this.soldiers.push(s); s.notice(this.player.pos); }
   updateMission(dt) {
-    const m = this.mission, p = this.player, was = m.phase, n = m.update(dt, { checkpointAlive: this.checkpointAlive(), nearRadar: this.nearRadar(), use: p.use, atExit: Math.hypot(p.pos.x - EXIT.x, p.pos.z - EXIT.z) < EXIT.r, dead: p.dead });
-    if (n >= 0) { for (const [x, z, w] of wave(n)) { const s = new Soldier(this, 'kar', x, z, w); this.soldiers.push(s); s.notice(p.pos); } this.emit('wave', { n }); this.say('Reyes', ['Contact east! They want that radar back.', 'More of them, east gate. Machine gun!', 'Last push! Watch for a marksman.'][n]); }
-    if (m.phase === 'defend' && m.left < 12 && !this.warned) { this.warned = true; this.say('Cole', 'Charge is about to blow. Get clear of the radar!'); }
-    if (m.phase === was) return; this.emit('phase', { phase: m.phase });
-    if (m.phase === 'plant') this.say('Cole', 'Checkpoint clear. Radar is through the container yard.');
-    if (m.phase === 'defend') this.say('Anvil', 'Good arm on the charge. Hold ninety seconds.');
-    if (m.phase === 'extract') { this.destroyRadar(); this.say('Anvil', 'Radar is down. Birds inbound to the quay. Move!'); }
-    if (m.phase === 'won') this.say('Anvil', 'Wheels up. Outstanding work, Rangers.');
+    const m = this.mission, p = this.player, was = m.index, before = m.state, q = m.step;
+    for (const w of m.update(dt, { alive: this.groupAlive(), near: this.near(), use: p.use, dead: p.dead })) {
+      if (w.n) { if (w.n > 1) { this.score += POINTS.wave * (w.n - 1); this.emit('points', { n: POINTS.wave * (w.n - 1), why: 'Wave held' }); } this.waiting = crowd(w.n); this.say('Reyes', w.n % 5 ? 'Here they come again.' : 'Big one this time. Make every round count.'); } else { w.list.forEach((e) => this.spawn(...e)); if (w.say) this.say(...w.say); } this.emit('wave', { n: w.n || m.sent });
+    }
+    // Endless crowds arrive in turns, from doors the player cannot see
+    if (this.waiting.length && (this.gap = (this.gap || 0) - dt) <= 0 && this.foes('us').length < CROWD) { const open = this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28 && !this.clear({ x, y: 1.6, z }, p.eye)), list = open.length ? open : this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28), [x, z] = list[Math.floor(this.rnd() * list.length)]; this.gap = .9; this.spawn(x + this.rnd() - .5, z + this.rnd() - .5, this.waiting.shift()); }
+    if (q.warn && m.index === was && m.left < 12 && !this.warned) { this.warned = true; this.say('Cole', 'Charge is about to blow. Get clear of the radar!'); }
+    if (this.order && Math.hypot(this.order.x - p.pos.x, this.order.z - p.pos.z) > 50) this.order = null;
+    if (m.index === was && m.state === before) return;
+    if (m.index !== was || m.state === 'won') { if (q.effect === 'dark') { this.dark = true; this.emit('dark'); } if (q.effect === 'blast') this.destroyTarget(); }
+    if (m.state === 'won') { this.score += this.op.par > this.time ? Math.round((this.op.par - this.time) * 10) : 0; this.say(...this.op.won); if (this.op.finale) this.fuse = 1.6; } else if (m.state === 'lost' && !p.dead) this.destroyTarget(); else if (m.state === 'play' && m.step.say) this.say(...m.step.say);
+    this.emit('phase', { phase: m.phase });
   }
-  checkpointAlive() { return this.soldiers.filter((s) => s.checkpoint && !s.dead).length; }
-  destroyRadar() {
-    const b = this.boxes.find((q) => q.radar); b.gone = true; this.world.removeBody(b.body); this.wreck = [];
-    for (const [sx, sy, sz, x, y, z] of [[2.4, 1.1, 2.8, -1.2, .6, 0], [2.4, 1, 2.8, 1.2, .6, 0], [.5, 2, .5, 0, 2.4, 0], [.3, 2.6, 2.8, 0, 4.6, -1.5], [.3, 2.6, 2.8, 0, 4.6, 1.5]]) this.wreck.push(this.addLoose({ x: b.x + x, y, z: b.z + z, sx, sy, sz, s: 'steel', look: 'radar' }, 220));
+  /** Enemies who matter to the current step. */
+  groupAlive() { const g = this.mission.step.group; return this.soldiers.filter((s) => s.team === 'kar' && !s.dead && (!g || s.group === g)).length + this.waiting.length; }
+  wreckTarget() {
+    const b = this.boxes.find((q) => q.target); b.gone = true; this.world.removeBody(b.body); this.wreck = []; const w = b.sx / 2, h = b.sy;
+    for (const [sx, sy, sz, x, y, z] of [[w * .95, h * .5, b.sz * .9, -w / 2, h * .28, 0], [w * .95, h * .45, b.sz * .9, w / 2, h * .28, 0], [.5, 2, .5, 0, h + .2, 0], [.3, 2.6, 2.4, 0, h + 2.4, -1.4], [.3, 2.6, 2.4, 0, h + 2.4, 1.4]]) this.wreck.push(this.addLoose({ x: b.x + x, y, z: b.z + z, sx, sy, sz, s: 'steel', look: 'radar' }, 220)); return b;
+  }
+  destroyTarget() {
+    if (this.wreck) return; const b = this.wreckTarget();
     this.explode({ x: b.x, y: 1.4, z: b.z }, 320, 11, 9, false);
   }
 }

@@ -4,7 +4,7 @@
 set -e
 out="$1"; root="$(cd "$(dirname "$0")/.." && pwd)"; [ -n "$out" ] || { echo "Usage: $0 <output folder>"; exit 1; }
 mkdir -p "$out/js/view" "$out/vendor/three" "$out/vendor/addons/utils" "$out/vendor/addons/objects" "$out/vendor/cannon" "$out/shared" "$out/fonts"
-cd "$root/public/meridian"; cp index.html game.css soldier.json "$out/"; cp js/*.js "$out/js/"; cp js/view/*.js "$out/js/view/"
+cd "$root/public/meridian"; cp index.html game.css soldier.json licenses.txt "$out/"; cp js/*.js "$out/js/"; cp js/view/*.js "$out/js/view/"
 cd "$root/node_modules"; cp three/build/three.module.min.js three/build/three.core.min.js "$out/vendor/three/"; cp cannon-es/dist/cannon-es.js "$out/vendor/cannon/"
 for f in utils/BufferGeometryUtils.js objects/Sky.js; do cp "three/examples/jsm/$f" "$out/vendor/addons/$f"; done
 cp "$root/public/js/scene/poses.js" "$out/shared/"

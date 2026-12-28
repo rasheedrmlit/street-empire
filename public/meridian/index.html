@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Hollow Meridian</title>
-<meta name="claude:search" content="A first-person military shooter that runs in the browser. You play a U.S. Army Ranger who assaults a fictional enemy port at golden hour, destroys a radar and reaches a helicopter, with two squadmates. Bullets have real drop, drift, travel time, ricochet and wall penetration. Realistic 3D look; keyboard and mouse or touch. An FPS game in the spirit of modern warfare shooters.">
+<meta name="claude:search" content="A first-person military shooter that runs in the browser. You lead a U.S. Army Ranger fireteam against a fictional enemy: a sunset assault on a port, a night raid on a rail yard in the rain with night vision, and an endless wave mode on both maps. Bullets have real drop, drift, travel time, ricochet and wall penetration. Realistic 3D look; mouse and keyboard, controller or touch. An FPS game in the spirit of modern warfare shooters.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23221d18'/%3E%3Cpath d='M16 4v8M16 20v8M4 16h8M20 16h8' stroke='%23ff4b2e' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./game.css">
@@ -16,25 +16,28 @@
   <div id="dirs"></div><div id="cross"><i></i><i></i><i></i><i></i><b id="dot"></b></div><div id="mark"><i></i><i></i><i></i><i></i></div>
   <div id="strip"><div id="compass"></div></div>
   <div id="goal"><span id="goal-text"></span><strong id="goal-bar"></strong></div>
-  <div id="feed"></div><div id="allies"></div><div id="waypoint"><i></i><span id="way-m"></span></div>
-  <div id="prompt"><div id="ring"></div><span>Hold <b class="key">E</b> to plant the charge</span></div>
+  <div id="score"></div><div id="feed"></div><div id="frag-warn"></div><div id="flag"><i></i></div><p id="hint"></p><div id="allies"></div><div id="waypoint"><i></i><span id="way-m"></span></div>
+  <div id="prompt"><div id="ring"></div><span>Hold <b class="key" id="prompt-key">E</b> to <span id="prompt-text"></span></span></div>
   <p id="say"></p>
   <div id="ammo"><span id="gun"></span><div><strong id="mag"></strong><span id="reserve"></span></div><div id="load"></div><small><span id="frags"></span> grenades</small></div><div id="health"></div>
 </div>
 <p id="nolock" hidden>Your browser will not capture the mouse here. Move it to look, and push it to the edge to keep turning.</p>
 <div id="pads" hidden><div id="stick"><i id="knob"></i></div>
-  <button data-pad="fire" aria-label="Fire">Fire</button><button data-pad="aim">Aim</button><button data-pad="jump">Jump</button><button data-pad="crouch">Crouch</button><button data-pad="reload">Reload</button><button data-pad="frag">Frag</button><button data-pad="swap">Swap</button><button data-pad="use">Use</button><button data-pad="pause" aria-label="Pause">II</button>
+  <button data-pad="fire" aria-label="Fire">Fire</button><button data-pad="aim">Aim</button><button data-pad="jump">Jump</button><button data-pad="crouch">Crouch</button><button data-pad="reload">Reload</button><button data-pad="frag">Frag</button><button data-pad="swap">Swap</button><button data-pad="melee">Knife</button><button data-pad="order">Squad</button><button data-pad="nvg">NV</button><button data-pad="use">Use</button><button data-pad="pause" aria-label="Pause">II</button>
 </div>
-<button id="pause-key" hidden>Pause</button>
 <main id="menu">
-  <div class="lead"><h1>Hollow Meridian</h1><p>Port of Dravnik, 17:40. Take the checkpoint, destroy the radar, and get your team to the quay.</p>
-    <div id="levels" role="group" aria-label="Difficulty"><button data-level="recruit">Recruit</button><button data-level="regular">Regular</button><button data-level="veteran">Veteran</button></div>
-    <button id="start" class="go" disabled>Loading the port</button></div>
-  <dl class="keys"><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look, fire, right button to aim</dd><dt>Shift, C, Space</dt><dd>Sprint, crouch or slide, jump or climb</dd><dt>R, G, E</dt><dd>Reload, grenade, plant charge</dd><dt>1 to 4</dt><dd>M4A1, M249, M110A1, M17</dd></dl>
+  <div class="lead"><h1>Hollow Meridian</h1>
+    <div id="ops" class="pick" role="group" aria-label="Operation"></div>
+    <div><strong id="place"></strong><p id="brief"></p><p id="best"></p></div>
+    <div class="rows"><div id="modes" class="pick" role="group" aria-label="Mode"></div><div id="levels" class="pick" role="group" aria-label="Difficulty"></div></div>
+    <div class="rows"><button id="start" class="go" disabled>Loading</button><button data-open="options">Options</button><button data-open="credits">Credits</button></div></div>
+  <dl id="keys" class="keys"></dl>
   <p class="taps">Left thumb moves; push further to sprint. Right thumb looks. Turn your phone sideways for the best view.</p>
 </main>
-<section id="paused" class="card" hidden><h2>Paused</h2><label for="sens">Look sensitivity</label><input id="sens" type="range" min=".3" max="2.5" step=".1"><label class="check" for="mute"><input id="mute" type="checkbox"> Sound</label><button id="resume" class="go">Resume</button><button id="restart">Restart mission</button><button data-menu>Main menu</button></section>
-<section id="over" class="card" hidden><h2 id="over-title"></h2><p id="over-text"></p><dl id="stats"></dl><button id="retry" class="go">Retry from this objective</button><button id="again">Restart mission</button><button data-menu>Main menu</button></section>
+<section id="paused" class="card" hidden><h2>Paused</h2><button id="resume" class="go" data-back>Resume</button><button data-open="options">Options</button><button id="restart">Restart</button><button data-menu>Main menu</button></section>
+<section id="over" class="card" hidden><h2 id="over-title"></h2><p id="over-text"></p><dl id="stats"></dl><button id="next" class="go"></button><button id="retry" class="go">Retry from this objective</button><button id="again">Restart mission</button><button data-menu>Main menu</button></section>
+<section id="options" class="card wide" hidden><h2>Options</h2><div class="cols"><div id="sliders"></div><div id="binds"></div></div><div class="rows"><button class="go" data-back>Done</button><button id="defaults">Reset to defaults</button></div></section>
+<section id="credits" class="card" hidden><h2>Credits</h2><p>Hollow Meridian is a work of fiction. Karsova, its army and every place and person shown are invented. The game is not affiliated with or endorsed by the U.S. Army, the Department of Defense or any weapon manufacturer.</p><p>Soldier figures are based on MakeHuman, released under CC0. Rendering by three.js and physics by cannon-es, both under the MIT License. Lettering is Barlow by Jeremy Tribby, under the SIL Open Font License. Full notices ship with the game in licenses.txt.</p><button class="go" data-back>Back</button></section>
 <noscript>Hollow Meridian needs JavaScript.</noscript>
 <script type="module" src="./js/main.js"></script>
 </body>

@@ -1,48 +1,57 @@
 # Hollow Meridian
 
-A single-player first-person shooter that runs in the browser. A U.S. Army Ranger fireteam assaults the port of Dravnik, held by the fictional Karsian army. Start the server and open `/meridian`.
+A first-person shooter that runs in the browser. You lead a three-person U.S. Army Ranger team against the fictional Karsovan army. Start the server and open `/meridian`.
 
-## The mission
+## What is in it
 
-1. Clear the four defenders at the checkpoint.
-2. Hold the use key for four seconds beside the radar to plant a charge.
-3. Hold off counterattacks for 90 seconds, and get clear before it blows.
-4. Reach the helicopter on the quay.
+| Operation | Setting | Objectives |
+| --- | --- | --- |
+| Harbor Light | Port, late afternoon | Clear a checkpoint, plant a charge on a radar, hold for 90 seconds, reach the helicopter |
+| Cold Iron | Rail yard, night rain | Clear the signal box quietly, cut the power, rig a missile launcher, reach the truck in 75 seconds |
 
-Dying offers a retry from the current objective. Cole (M4A1) and Reyes (M249) fight alongside you; when hit hard they go down for nine seconds, then recover.
+Both maps also have an endless mode with growing waves and a score. There are three difficulty levels, and a failed mission can be retried from the current objective. Best scores and times are kept in the browser.
 
 ## What is real and what is arcade
 
 | Real | Arcade |
 | --- | --- |
-| Bullets have muzzle velocity, G7 drag, drop and travel time | Health recovers after a few seconds in cover |
+| Bullets have muzzle velocity, G7 drag, drop, drift and travel time | Health recovers after a few seconds in cover |
 | Rounds pass through wood and sheet metal, and glance off steel and concrete | You can sprint, slide and climb with full kit |
-| Recoil follows from round momentum and weapon weight | Reloads are quick and grenades are generous |
+| Recoil follows from round momentum and weapon weight | Reloads are quick and ammo boxes refill everything |
 | Sound arrives after the bullet at long range | Teammates cannot be killed for good |
-| Crates and radar wreckage are rigid bodies | Only a few enemies shoot accurately at once |
+| Darkness, rain and a suppressor make you harder to notice | Only a few enemies shoot accurately at once |
 
-Player weapons: M4A1, M249, M110A1, M17. The enemy carries the AK-12, PKP and SVD.
+Enemies take cover, flank, and throw a grenade at anyone who stays in one place too long.
 
 ## Controls
 
-| Action | Keys |
-| --- | --- |
-| Move, look | W A S D, mouse |
-| Fire, aim | Left and right mouse buttons |
-| Sprint, crouch or slide, jump or climb | Shift, C, Space |
-| Reload, grenade, plant charge | R, G, E |
-| Weapons | 1 to 4, or the wheel |
-| Pause | Esc or P |
+Every key can be changed under Options.
 
-Touch controls appear on phones and tablets.
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Move, look | W A S D, mouse | Sticks |
+| Fire, aim | Left and right buttons | Right and left triggers |
+| Sprint, crouch or slide, jump or climb | Shift, C, Space | Left stick click, B, A |
+| Reload, use | R, E | X, hold X |
+| Grenade, knife | G, V | RB, right stick click |
+| Send or recall squad | Q | LB |
+| Night vision | N | D-pad up |
+| Change weapon | 1 to 4, wheel | Y, D-pad left and right |
+| Pause | Esc or P | Menu |
+
+Touch controls appear on phones and tablets. Aim assist applies to touch and controllers only, and can be turned off.
 
 ## Code
 
-- `public/meridian/js/` holds the game rules with no graphics code: ballistics, layout, mission, soldiers, `sim.js`. They also run in Node.
-- `public/meridian/js/view/` draws them with Three.js. `audio.js` synthesises every sound, and `textures.js` paints every surface at load time.
-- `node tools/characters/soldier.cjs swat public/meridian/soldier.json` rebuilds `soldier.json` from the Street Empire character pack.
-- `tools/meridian-site.sh <folder>` collects a copy for any static host.
-- `npm test` includes trajectories checked against py-ballisticcalc, and a bot that finishes the mission.
+- `public/meridian/js/ops.js` holds the maps, enemies, objectives and radio lines. A new operation is a new entry there, plus `ground_` and `scenery_` methods in `view/world.js`.
+- `public/meridian/js/` holds the rest of the rules with no graphics code, so they also run in Node: ballistics, routes, mission, soldiers, `sim.js`.
+- `public/meridian/js/view/` draws them with Three.js. `post.js` does shadows in corners, bloom, grading and night vision. `textures.js` paints every surface at load time, and `audio.js` synthesises every sound and the music.
+- Balance lives in `DIFFICULTY` and `WEAPONS` in `weapons.js`.
+- `npm test` includes trajectories checked against py-ballisticcalc, and a bot that finishes both operations.
+- `node tools/characters/soldier.cjs swat public/meridian/soldier.json` rebuilds the soldier model.
+- `tools/meridian-site.sh <folder>` collects a copy for any static host. Zip that folder to upload it to itch.io as an HTML game.
 - Add `#debug` to the address to expose the running game as `__game` in the console.
 
-Balance lives in `DIFFICULTY` and `WEAPONS` in `weapons.js`; the map lives in `layout.js`.
+## Third-party material
+
+Listed in `public/meridian/licenses.txt`, which ships with the game: MakeHuman base mesh (CC0), three.js and cannon-es (MIT), Barlow (SIL Open Font License). Everything else is original to this repository.

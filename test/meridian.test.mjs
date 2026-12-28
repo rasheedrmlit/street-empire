@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { damage, fly, penetrate, recoil, ricochets, solveAim } from '../public/meridian/js/ballistics.js';
-import { CHECKPOINT, COMPOUND, EXIT, Nav, RADAR, START, buildLayout, clearLine, wave } from '../public/meridian/js/layout.js';
-import { Mission, Vitals } from '../public/meridian/js/mission.js';
+import { Nav, clearLine } from '../public/meridian/js/layout.js';
+import { OPS } from '../public/meridian/js/ops.js';
+import { Mission, Vitals, crowd } from '../public/meridian/js/mission.js';
 import { WEAPONS } from '../public/meridian/js/weapons.js';
 import { Sim } from '../public/meridian/js/sim.js';
 import { run, seeded } from './meridian-bot.mjs';
@@ -26,33 +27,49 @@ test('walls stop what they should', () => {
   assert.ok(damage(m4, 36, 905, 'body') * 3 >= 100 && damage(m4, 36, 905, 'head') >= 100);
 });
 
-const boxes = buildLayout(), nav = new Nav(boxes);
-test('every objective and enemy can be reached on foot', () => {
-  const go = (x, z) => nav.path(START.x, START.z, x, z).length; assert.ok(go(RADAR.x - 4, RADAR.z) && go(EXIT.x, EXIT.z) && go(28, 24) && go(70, -14) && go(112, -13));
-  for (const [x, z] of [...CHECKPOINT, ...COMPOUND, ...wave(0), ...wave(2)]) assert.ok(!nav.blocked[nav.cell(x, z)] && go(x, z), `spawn ${x},${z}`);
-});
-test('the player starts out of sight', () => { for (const [x, z] of [...CHECKPOINT, ...COMPOUND]) assert.ok(!clearLine(boxes, { x, y: 1.6, z }, { x: START.x, y: 1.65, z: START.z }), `${x},${z}`); });
-test('defenders find cover', () => { const c = nav.cover(50, -6, { x: 30, y: 1.6, z: 0 }, 18); assert.ok(c && c.x > 46); });
+for (const op of Object.values(OPS)) {
+  const boxes = op.build(), nav = new Nav(boxes, op), everyone = [...Object.values(op.groups).flatMap((g) => g.list), ...op.steps.flatMap((s) => (s.waves || []).flatMap((w) => w.list)), ...op.endless.spawns];
+  test(`${op.name}: every objective, spawn and ammo box can be reached on foot`, () => {
+    const go = (x, z, near = 0) => { const p = nav.path(op.start.x, op.start.z, x, z), e = p.at(-1); return e && Math.hypot(e.x - x, e.z - z) <= (near || 1); };
+    for (const s of op.steps) { if (s.r) assert.ok(go(s.at.x, s.at.z, s.r - .3), `${s.id} target`); if (s.start) assert.ok(!nav.blocked[nav.cell(s.start.x, s.start.z)] && go(s.start.x, s.start.z), `${s.id} start`); }
+    for (const [x, z] of everyone) assert.ok(!nav.blocked[nav.cell(x, z)] && go(x, z), `spawn ${x},${z}`);
+    for (const b of boxes) if (b.ammo) assert.ok(go(b.x, b.z, 2), `ammo ${b.x},${b.z}`); assert.equal(boxes.filter((b) => b.target).length, 1);
+  });
+  test(`${op.name}: the player starts out of sight`, () => { for (const [x, z] of Object.values(op.groups).flatMap((g) => g.list)) assert.ok(!clearLine(boxes, { x, y: 1.6, z }, { x: op.start.x, y: 1.65, z: op.start.z }), `${x},${z}`); });
+  test(`${op.name}: every retry point starts cleanly`, () => { for (let step = 0; step < op.steps.length; step++) { const s = new Sim({ op: op.id, step, rnd: seeded() }); run(s, .5); assert.equal(s.mission.index, step); assert.ok(!s.player.dead); } });
+}
+test('defenders find cover', () => { const boxes = OPS.port.build(), c = new Nav(boxes, OPS.port).cover(50, -6, { x: 30, y: 1.6, z: 0 }, 18); assert.ok(c && c.x > 46); });
 
 test('mission rules', () => {
-  const m = new Mission(), s = { checkpointAlive: 4, nearRadar: true, use: true }; m.update(10, s); assert.equal(m.phase, 'clear'); s.checkpointAlive = 0; m.update(.1, s); m.update(3, s); m.update(.1, { ...s, use: false }); assert.equal(m.plant, 0);
-  m.update(4, s); assert.equal(m.phase, 'defend'); s.atExit = true; let n = 0; for (let i = 0; i < 890; i++) n += m.update(.1, s) >= 0; assert.equal(n, 3); assert.equal(m.phase, 'defend'); for (let i = 0; i < 20; i++) m.update(.1, s); assert.equal(m.phase, 'won');
+  const m = new Mission(OPS.port.steps), s = { alive: 4, near: true, use: true }; m.update(10, s); assert.equal(m.phase, 'clear'); s.alive = 0; m.update(.1, s); m.update(3, s); m.update(.1, { ...s, use: false }); assert.equal(m.done, 0);
+  m.update(4, s); assert.equal(m.phase, 'defend'); let n = 0; for (let i = 0; i < 890; i++) n += m.update(.1, s).length; assert.equal(n, 3); assert.equal(m.phase, 'defend'); for (let i = 0; i < 20; i++) m.update(.1, s); assert.equal(m.phase, 'won');
+  const late = new Mission(OPS.rail.steps, 3); late.update(74, { near: false }); assert.ok(!late.over); late.update(2, { near: false }); assert.equal(late.phase, 'lost');
+  const e = new Mission([{ id: 'endless', kind: 'endless' }]); assert.equal(e.update(5, { alive: 0 })[0].n, 1); e.update(30, { alive: 3 }); assert.equal(e.update(11, { alive: 0 }).length, 0); assert.equal(e.update(1.1, { alive: 0 })[0].n, 2); assert.ok(crowd(9).length > crowd(1).length && crowd(9).includes('pkp'));
   const v = new Vitals(100, 4, 35); v.hit(60); v.update(3); assert.equal(v.hp, 40); for (let i = 0; i < 40; i++) v.update(.1); assert.equal(v.hp, 100); v.hit(500); v.update(9); assert.ok(v.dead);
 });
-
+const quiet = (o = {}) => { const s = new Sim({ rnd: seeded(), ...o }); s.mission.update = () => []; return s; };
+test('knife, squad orders and resupply', () => {
+  const s = quiet(), p = s.player, foe = s.soldiers.find((q) => q.team === 'kar'); s.soldiers = s.soldiers.filter((q) => q === foe || q.team === 'us'); p.pos = { x: foe.pos.x - 1.4, y: 0, z: foe.pos.z }; s.step(1 / 60, { melee: true }); assert.ok(foe.dead); assert.equal(s.score, 150);
+  p.pos = { x: 40, y: 0, z: 0 }; p.pitch = -.12; s.step(1 / 60, { order: true }); const o = s.order; assert.ok(o && o.x > 48, 'no order'); for (const q of s.soldiers) if (q.team === 'us') q.pos = { x: 38, y: 0, z: 2 }; run(s, 9); for (const q of s.soldiers) if (q.team === 'us') assert.ok(Math.hypot(q.pos.x - o.x, q.pos.z - o.z) < 5, `${q.name} ignored the order`); s.step(1 / 60, { order: true }); assert.equal(s.order, null);
+  p.arms.gun.reserve = 0; p.frags = 0; p.pos = { x: 58, y: 0, z: 17.2 }; assert.equal(s.usable(), 'ammo'); run(s, 1.2, () => ({ use: true })); assert.equal(p.arms.gun.reserve, 210); assert.equal(p.frags, 3);
+});
+test('enemies flush out a player who camps, and the grenade lands close', () => {
+  const s = quiet(), foe = s.soldiers.find((q) => q.team === 'kar'); s.soldiers = [foe]; s.player.pos = { x: 30, y: 0, z: 0 }; foe.pos = { x: 50, y: 0, z: 0 }; foe.notice(s.player.pos); foe.target = s.player; s.fragCool = 0; assert.ok(!s.lob(foe)); s.player.camp = 9; assert.ok(s.lob(foe)); const g = s.grenades[0]; for (let i = 0; i < 300 && s.grenades.length; i++) s.updateGrenades(1 / 60); assert.ok(Math.hypot(g.p.x - 30, g.p.z) < 6, JSON.stringify(g.p));
+});
+test('suppressed shots carry less far', () => { for (const [op, heard] of [['port', true], ['rail', false]]) { const s = quiet({ op }), foe = s.soldiers.find((q) => q.team === 'kar'), p = s.player; s.soldiers = [foe]; p.pos = { x: foe.pos.x - 30, y: 0, z: foe.pos.z }; s.fire(p.arms.spec, p.eye, { x: 0, y: 1, z: 0 }, p); assert.equal(foe.alert, heard); } });
 test('walls block the player, crates can be climbed', () => {
-  const s = new Sim({ rnd: seeded() }); s.soldiers = []; s.mission.update = () => -1; run(s, 4, () => ({ y: 1 })); assert.ok(s.player.pos.x < 10.5, `stopped at ${s.player.pos.x}`);
+  const s = new Sim({ rnd: seeded() }); s.soldiers = []; s.mission.update = () => []; run(s, 4, () => ({ y: 1 })); assert.ok(s.player.pos.x < 10.5, `stopped at ${s.player.pos.x}`);
   s.player.pos = { x: 18.6, y: 0, z: -7.1 }; s.player.yaw = 0; run(s, 1, (q, t) => ({ y: 1, jump: t < .02 })); assert.ok(s.player.pos.y > .9 || s.player.pos.x > 20.5, `at ${JSON.stringify(s.player.pos)}`);
 });
 test('stacked crates rest quietly, then fly when a grenade goes off', () => {
-  const s = new Sim({ rnd: seeded() }); s.soldiers = []; s.mission.update = () => -1; run(s, 2); for (const l of s.loose) assert.ok(Math.abs(l.body.position.x - l.box.x) < .05 && Math.abs(l.body.position.y - l.box.y - .5) < .06, 'crate drifted');
+  const s = new Sim({ rnd: seeded() }); s.soldiers = []; s.mission.update = () => []; run(s, 2); for (const l of s.loose) assert.ok(Math.abs(l.body.position.x - l.box.x) < .05 && Math.abs(l.body.position.y - l.box.y - .5) < .06, 'crate drifted');
   s.explode({ x: 65, y: .1, z: 2.2 }, 150, 15, 11, true); run(s, 1); assert.ok(s.loose.some((l) => Math.hypot(l.body.position.x - l.box.x, l.body.position.z - l.box.z) > .5));
 });
-test('squadmates keep up with the player', () => { const s = new Sim({ rnd: seeded(3) }); s.soldiers = s.soldiers.filter((q) => q.team === 'us'); s.mission.update = () => -1; const go = nav.path(START.x, START.z, 112, -13); run(s, 40, (q, t) => { const w = go[Math.min(go.length - 1, Math.floor(t * 4))]; q.player.pos.x = w.x; q.player.pos.z = w.z; return {}; }); for (const q of s.soldiers) assert.ok(q.far() < 8, `${q.name} is ${q.far().toFixed(0)} m away`); });
-test('grenades stay in the world', () => { const s = new Sim({ rnd: seeded() }); s.soldiers = []; s.mission.update = () => -1; for (let k = 0; k < 24; k++) { s.player.pos = { x: 70, y: 0, z: -14 }; s.player.yaw = k; s.player.pitch = (k % 5) * .2 - .3; s.player.frags = 1; s.throwFrag(); for (let i = 0; i < 200; i++) { s.updateGrenades(1 / 60); for (const g of s.grenades) assert.ok(g.p.y > -.02 && g.p.x > 0 && g.p.x < 180, JSON.stringify(g.p)); } s.grenades = []; } });
+test('squadmates keep up with the player', () => { const s = new Sim({ rnd: seeded(3) }); s.soldiers = s.soldiers.filter((q) => q.team === 'us'); s.mission.update = () => []; const go = s.nav.path(6, 0, 112, -13); run(s, 40, (q, t) => { const w = go[Math.min(go.length - 1, Math.floor(t * 4))]; q.player.pos.x = w.x; q.player.pos.z = w.z; return {}; }); for (const q of s.soldiers) assert.ok(q.far() < 8, `${q.name} is ${q.far().toFixed(0)} m away`); });
+test('grenades stay in the world', () => { const s = new Sim({ rnd: seeded() }); s.soldiers = []; s.mission.update = () => []; for (let k = 0; k < 24; k++) { s.player.pos = { x: 70, y: 0, z: -14 }; s.player.yaw = k; s.player.pitch = (k % 5) * .2 - .3; s.player.frags = 1; s.throwFrag(); for (let i = 0; i < 200; i++) { s.updateGrenades(1 / 60); for (const g of s.grenades) assert.ok(g.p.y > -.02 && g.p.x > 0 && g.p.x < 180, JSON.stringify(g.p)); } s.grenades = []; } });
 
-test('the mission can be finished', async () => {
-  const play = (seed) => new Promise((done, fail) => { const w = new Worker(new URL('./meridian-bot.mjs', import.meta.url), { workerData: { seed } }); w.once('message', done); w.once('error', fail); });
-  const queue = [1, 2, 3, 4, 5, 6], log = []; await Promise.all([1, 2, 3].map(async () => { while (queue.length) { const seed = queue.shift(); log[seed - 1] = await play(seed); } }));
-  assert.ok(log.filter((g) => g.phase === 'won').length >= 2, `bot never wins: ${JSON.stringify(log)}`); console.log(JSON.stringify(log));
+test('every operation can be finished, and endless mode keeps coming', async () => {
+  const play = (job) => new Promise((done, fail) => { const w = new Worker(new URL('./meridian-bot.mjs', import.meta.url), { workerData: job }); w.once('message', done); w.once('error', fail); });
+  const queue = [...[1, 2, 3, 4].flatMap((seed) => [{ op: 'port', seed }, { op: 'rail', seed }]), { op: 'port', endless: true, seed: 1 }, { op: 'rail', endless: true, seed: 2 }], log = []; await Promise.all([1, 2, 3].map(async () => { while (queue.length) log.push(await play(queue.shift())); })); console.log(log.map((g) => JSON.stringify(g)).join('\n'));
+  for (const op of ['port', 'rail']) { assert.ok(log.filter((g) => g.op === op && g.end === 'won').length >= 2, `${op}: bot rarely wins`); assert.ok(log.find((g) => g.op === op && g.wave >= 3), `${op}: endless stalled`); }
 });
