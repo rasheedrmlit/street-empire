@@ -1,0 +1,23 @@
+// Everything drawn over the 3D view.
+import { EXIT, RADAR } from './layout.js';
+import { PLANT_SECONDS } from './mission.js';
+const $ = (id) => document.getElementById(id);
+export class Hud {
+  constructor() { this.e = Object.fromEntries(['hud', 'cross', 'dot', 'mark', 'hurt', 'dirs', 'goal', 'goal-text', 'goal-bar', 'mag', 'reserve', 'gun', 'frags', 'say', 'waypoint', 'way-m', 'scope', 'prompt', 'ring', 'compass', 'allies', 'health', 'load', 'feed'].map((i) => [i, $(i)])); this.last = {}; this.tags = {}; this.sayT = 0; const c = this.e.compass; let h = ''; for (let d = -180; d <= 540; d += 15) h += `<i style="left:${(d + 180) * 4}px" class="${d % 45 ? '' : 'big'}">${d % 45 ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(((d % 360) + 360) % 360) / 45]}</i>`; c.innerHTML = h; }
+  set(id, v) { if (this.last[id] !== v) { this.last[id] = v; this.e[id].textContent = v; } }
+  css(id, k, v) { const q = id + k; if (this.last[q] !== v) { this.last[q] = v; this.e[id].style.setProperty(k, v); } }
+  mark(kill, head) { const m = this.e.mark; m.className = ''; void m.offsetWidth; m.className = kill ? 'kill' : head ? 'head' : 'hit'; }
+  hurt(p, from) { const a = Math.atan2(from.z - p.pos.z, from.x - p.pos.x) - p.yaw, d = document.createElement('b'); d.style.transform = `rotate(${a}rad)`; this.e.dirs.append(d); setTimeout(() => d.remove(), 900); while (this.e.dirs.children.length > 5) this.e.dirs.firstChild.remove(); }
+  say(who, text) { this.queue ||= []; if (this.queue.length < 4) this.queue.push([who, text]); }
+  feed(text) { const d = document.createElement('div'); d.textContent = text; this.e.feed.append(d); setTimeout(() => d.remove(), 2600); while (this.e.feed.children.length > 4) this.e.feed.firstChild.remove(); }
+  goal(m, sim) { return { clear: ['Clear the checkpoint', `${sim.checkpointAlive()} left`], plant: ['Plant a charge on the radar', ''], defend: m.left < 12 ? ['Get clear of the radar', `${Math.ceil(m.left)} s`] : ['Hold until the charge blows', `${Math.ceil(m.left)} s`], extract: ['Reach the landing zone', ''] }[m.phase] || ['', '']; }
+  update(dt, sim, camera, project) {
+    const p = sim.player, a = p.arms, g = a.gun, s = g.spec, m = sim.mission, H = innerHeight; const fov = camera.fov * Math.PI / 180, gap = 5 + Math.tan(sim.spread() * Math.PI / 180) / Math.tan(fov / 2) * H / 2; this.css('cross', '--g', gap.toFixed(0) + 'px'); this.css('cross', 'opacity', p.aim > .5 || p.dead || p.sprinting ? 0 : 1); const scoped = s.scope && p.aim > .82; this.css('scope', 'display', scoped ? 'block' : 'none');
+    this.set('gun', s.name); this.set('mag', a.reloading ? '--' : g.loaded); this.set('reserve', g.reserve); this.set('frags', p.frags); this.css('mag', 'color', g.loaded <= s.mag * .2 && !a.reloading ? 'var(--flare)' : ''); this.css('load', '--p', a.reloading ? (1 - a.reloading / s.reload).toFixed(2) : 0); const hp = p.vitals.hp / p.vitals.max; this.css('hurt', 'opacity', (Math.max(0, 1 - hp * 1.05) * .95).toFixed(2)); this.css('health', '--p', hp.toFixed(2));
+    const [t, n] = this.goal(m, sim); this.set('goal-text', t); this.set('goal-bar', n); this.css('compass', 'transform', `translateX(${(-(((p.yaw * 180 / Math.PI + 90) % 360 + 360) % 360 + 180) * 4).toFixed(0)}px)`);
+    const at = { clear: { x: 52, y: 2, z: 0 }, plant: { x: RADAR.x, y: 3.4, z: RADAR.z }, defend: m.left < 12 ? null : { x: RADAR.x, y: 3.4, z: RADAR.z }, extract: { x: EXIT.x, y: 2, z: EXIT.z } }[m.phase], w = at && project(at); this.css('waypoint', 'display', w ? 'block' : 'none'); if (w) { this.css('waypoint', 'transform', `translate(${w.x.toFixed(0)}px,${w.y.toFixed(0)}px)`); this.set('way-m', Math.round(Math.hypot(at.x - p.pos.x, at.z - p.pos.z)) + ' m'); }
+    const use = sim.nearRadar(); if (this.near !== use) { this.near = use; document.body.classList.toggle('near', use); } this.css('prompt', 'display', use ? 'grid' : 'none'); if (use) this.css('ring', '--p', (m.plant / PLANT_SECONDS).toFixed(2));
+    for (const q of sim.soldiers) if (q.team === 'us') { const el = this.tags[q.name] ||= (() => { const d = document.createElement('span'); this.e.allies.append(d); d.textContent = q.name; return d; })(), v = project({ x: q.pos.x, y: q.pos.y + 2.05 - q.crouch * .5, z: q.pos.z }, true); el.style.display = v && !scoped ? 'block' : 'none'; if (v) el.style.transform = `translate(${v.x.toFixed(0)}px,${v.y.toFixed(0)}px) translate(-50%,-100%)`; el.className = q.down > 0 ? 'down' : ''; }
+    if ((this.sayT -= dt) <= 0) { const q = this.queue?.shift(); if (q) { this.e.say.replaceChildren(Object.assign(document.createElement('b'), { textContent: q[0] }), ' ' + q[1]); this.e.say.style.opacity = 1; this.sayT = 1.6 + q[1].length * .05; this.onSay?.(); } else this.e.say.style.opacity = 0; }
+  }
+}

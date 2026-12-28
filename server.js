@@ -12,6 +12,13 @@ app.use(compression());
 app.use('/fonts', express.static(pub('fonts'), { maxAge: '30d' }));
 app.use('/vendor/three', express.static(path.join(three, 'build'), { maxAge: '1d' }));
 app.use('/vendor/three-addons', express.static(path.join(three, 'examples/jsm'), { maxAge: '1d' }));
+// Hollow Meridian lives at /meridian and loads everything by relative path, so the same files also run elsewhere.
+const cannon = path.join(__dirname, 'node_modules', 'cannon-es', 'dist');
+app.use('/meridian/vendor/three', express.static(path.join(three, 'build'), { maxAge: '1d' }));
+app.use('/meridian/vendor/addons', express.static(path.join(three, 'examples/jsm'), { maxAge: '1d' }));
+app.use('/meridian/vendor/cannon', express.static(cannon, { maxAge: '1d' }));
+app.use('/meridian/shared', express.static(pub('js', 'scene')));
+app.use('/meridian/fonts', express.static(pub('fonts'), { maxAge: '30d' }));
 app.use(express.static(pub()));
 
 app.listen(PORT, () => {

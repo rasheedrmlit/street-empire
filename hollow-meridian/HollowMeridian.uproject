@@ -1,9 +1,0 @@
-{
-	"FileVersion": 3,
-	"EngineAssociation": "5.7",
-	"Category": "Games",
-	"Description": "Single-player military shooter with real-world ballistics",
-	"Modules": [
-		{ "Name": "HollowMeridian", "Type": "Runtime", "LoadingPhase": "Default" }
-	]
-}

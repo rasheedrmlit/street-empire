@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hollow Meridian</title>
+<meta name="claude:search" content="A first-person military shooter that runs in the browser. You play a U.S. Army Ranger who assaults a fictional enemy port at golden hour, destroys a radar and reaches a helicopter, with two squadmates. Bullets have real drop, drift, travel time, ricochet and wall penetration. Realistic 3D look; keyboard and mouse or touch. An FPS game in the spirit of modern warfare shooters.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23221d18'/%3E%3Cpath d='M16 4v8M16 20v8M4 16h8M20 16h8' stroke='%23ff4b2e' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./game.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/addons/","cannon-es":"./vendor/cannon/cannon-es.js"}}</script>
+</head>
+<body class="loading">
+<canvas id="view" aria-label="Game view"></canvas>
+<div id="hud" aria-hidden="true">
+  <div id="hurt"></div><div id="scope"><svg viewBox="-100 -100 200 200"><path d="M-100 0H-4M4 0H100M0 -100V-4M0 4V100" stroke="#0a0a0a" stroke-width=".45"/><path d="M-100 0H-46M46 0H100M0 100V46" stroke="#0a0a0a" stroke-width="2"/><path d="M-3 12.2H3M-3 24.4H3M-3 36.6H3M12.2 -2V2M24.4 -2V2M36.6 -2V2M-12.2 -2V2M-24.4 -2V2M-36.6 -2V2" stroke="#0a0a0a" stroke-width=".6"/><circle r=".7" fill="#ff2a18"/></svg></div>
+  <div id="dirs"></div><div id="cross"><i></i><i></i><i></i><i></i><b id="dot"></b></div><div id="mark"><i></i><i></i><i></i><i></i></div>
+  <div id="strip"><div id="compass"></div></div>
+  <div id="goal"><span id="goal-text"></span><strong id="goal-bar"></strong></div>
+  <div id="feed"></div><div id="allies"></div><div id="waypoint"><i></i><span id="way-m"></span></div>
+  <div id="prompt"><div id="ring"></div><span>Hold <b class="key">E</b> to plant the charge</span></div>
+  <p id="say"></p>
+  <div id="ammo"><span id="gun"></span><div><strong id="mag"></strong><span id="reserve"></span></div><div id="load"></div><small><span id="frags"></span> grenades</small></div><div id="health"></div>
+</div>
+<p id="nolock" hidden>Your browser will not capture the mouse here. Move it to look, and push it to the edge to keep turning.</p>
+<div id="pads" hidden><div id="stick"><i id="knob"></i></div>
+  <button data-pad="fire" aria-label="Fire">Fire</button><button data-pad="aim">Aim</button><button data-pad="jump">Jump</button><button data-pad="crouch">Crouch</button><button data-pad="reload">Reload</button><button data-pad="frag">Frag</button><button data-pad="swap">Swap</button><button data-pad="use">Use</button><button data-pad="pause" aria-label="Pause">II</button>
+</div>
+<button id="pause-key" hidden>Pause</button>
+<main id="menu">
+  <div class="lead"><h1>Hollow Meridian</h1><p>Port of Dravnik, 17:40. Take the checkpoint, destroy the radar, and get your team to the quay.</p>
+    <div id="levels" role="group" aria-label="Difficulty"><button data-level="recruit">Recruit</button><button data-level="regular">Regular</button><button data-level="veteran">Veteran</button></div>
+    <button id="start" class="go" disabled>Loading the port</button></div>
+  <dl class="keys"><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look, fire, right button to aim</dd><dt>Shift, C, Space</dt><dd>Sprint, crouch or slide, jump or climb</dd><dt>R, G, E</dt><dd>Reload, grenade, plant charge</dd><dt>1 to 4</dt><dd>M4A1, M249, M110A1, M17</dd></dl>
+  <p class="taps">Left thumb moves; push further to sprint. Right thumb looks. Turn your phone sideways for the best view.</p>
+</main>
+<section id="paused" class="card" hidden><h2>Paused</h2><label for="sens">Look sensitivity</label><input id="sens" type="range" min=".3" max="2.5" step=".1"><label class="check" for="mute"><input id="mute" type="checkbox"> Sound</label><button id="resume" class="go">Resume</button><button id="restart">Restart mission</button><button data-menu>Main menu</button></section>
+<section id="over" class="card" hidden><h2 id="over-title"></h2><p id="over-text"></p><dl id="stats"></dl><button id="retry" class="go">Retry from this objective</button><button id="again">Restart mission</button><button data-menu>Main menu</button></section>
+<noscript>Hollow Meridian needs JavaScript.</noscript>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
