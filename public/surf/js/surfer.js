@@ -24,7 +24,10 @@ const SIDED = new Set(['px', 'yaw', 'roll', 'twist', 'side', 'look', 'tilt']);
 export function mirror(p) { const o = {}; for (const k of KEYS) { if (SIDED.has(k)) o[k] = -p[k]; else if (k[0] === 'l' && k !== 'look') { const r = 'r' + k.slice(1), s = /(x|w|k)$/.test(k) ? -1 : 1; o[k] = s * p[r]; o[r] = s * p[k]; } else if (!(k in o)) o[k] = p[k]; } return o; }
 
 export class Surfer {
-  static async load(id, loader = new GLTFLoader()) { const g = await loader.loadAsync(new URL(`../models/${id}.glb`, import.meta.url).href); return new Surfer(g.scene, id); }
+  static async load(id, loader = new GLTFLoader()) {
+    // Decode textures through <img>: a strict content security policy blocks fetching blob: links
+    loader.register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'img-textures' }; });
+    const g = await loader.loadAsync(new URL(`../models/${id}.glb`, import.meta.url).href); return new Surfer(g.scene, id); }
   constructor(scene, id) {
     this.id = id; this.root = new THREE.Group(); this.root.add(scene); this.b = {}; this.J = {}; this.G = {}; this.P = {}; this.mats = {};
     scene.traverse((o) => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; this.mats[o.name] = this.dress(o); } });
