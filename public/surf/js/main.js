@@ -176,7 +176,7 @@ function tick(dt) {
 }
 function loop(now) { requestAnimationFrame(loop); if (window.GS.hold) return; const dt = Math.min(0.05, (now - prev) / 1000 || 0.016), real = now - prev; prev = now; if (!paused && !($('box').open && mode === 'surf' && !ride)) tick($('box').open && mode === 'surf' ? dt * 0.25 : dt); renderer.render(scene, camera);
   // Keep it smooth: drop resolution first, then sea detail
-  if (real < 200) { frames++; slow += real; } if (frames >= 50) { const m = slow / frames; frames = slow = 0; if (m > 24 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.82); size(); } else if (m > 30 && ocean.quality > 0.5) { ocean.quality *= 0.7; ocean.build(wave.h); } } }
+  if (real < 1500) { frames++; slow += real; } if (frames >= 50 || slow > 4000) { const m = slow / frames; frames = slow = 0; if (m > 24 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.82); size(); } else if (m > 30 && ocean.quality > 0.5) { ocean.quality *= 0.7; ocean.build(wave.h); } } }
 
 const step = (m, p) => { $('loadmsg').textContent = m; $('loadbar').style.width = p + '%'; return new Promise((r) => setTimeout(r, 16)); };
 (async () => {
