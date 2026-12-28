@@ -19,6 +19,9 @@ app.use('/meridian/vendor/addons', express.static(path.join(three, 'examples/jsm
 app.use('/meridian/vendor/cannon', express.static(cannon, { maxAge: '1d' }));
 app.use('/meridian/shared', express.static(pub('js', 'scene')));
 app.use('/meridian/fonts', express.static(pub('fonts'), { maxAge: '30d' }));
+// Groundswell, the surfing game at /surf/, loads three from its own folder so it can also be hosted alone
+app.use('/surf/vendor/three', express.static(path.join(three, 'build'), { maxAge: '1d' }));
+app.use('/surf/vendor/addons', express.static(path.join(three, 'examples/jsm'), { maxAge: '1d' }));
 app.use(express.static(pub()));
 
 app.listen(PORT, () => {

@@ -14,7 +14,7 @@ package on PyPI (`anny/data/mpfb2`). Clothes, hair, faces, shaders and animation
     mkdir -p out/por
     python3 crowd.py tee hoodie suit leather tank bomber shirt cap beanie crop dress active blazer ftee cop copf swat
     npm i --no-save meshoptimizer
-    node pack.cjs ../../public/models/people.bin 11000 1800 tee hoodie suit leather tank bomber shirt cap beanie crop dress active blazer ftee cop copf swat
+    node pack.cjs ../../public/models/people.bin 20000 2200 tee hoodie suit leather tank bomber shirt cap beanie crop dress active blazer ftee cop copf swat
     python3 folk.py 0 1
     python3 cast_js.py ../../public/js/ui/cast.js
 

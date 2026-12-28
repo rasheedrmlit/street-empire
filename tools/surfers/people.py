@@ -1,0 +1,23 @@
+"""The surfers. All invented adults; no one here depicts a real person."""
+PEOPLE = dict(
+    koa=dict(sex='male', race=dict(asian=.45, caucasian=.35, african=.2), age=.08, muscle=.75, weight=-.05, height=.15, skin='young_caucasian_male_bare', tone=(.56, .42, .33), tan=.7, beard=.35, beard_color=0x1a120c,
+             eyes='darkbrown', brows='eyebrow002', brow_color=0x1c130d, hair='short01', hair_color=0x3a281c,
+             shape={'head/head-square': .35, 'nose/nose-scale-horiz-incr': .45, 'chin/chin-width-incr': .35, 'cheek/*-cheek-bones-incr': .5, 'mouth/mouth-lowerlip-volume-incr': .4, 'mouth/mouth-angles-up': .45, 'torso/torso-vshape-incr': .45, 'eyebrows/eyebrows-trans-down': .2},
+             shorts=dict(colors=(0x12474f, 0xe9dfc6, 0xe2683c), print='bands')),
+    maya=dict(sex='female', race=dict(caucasian=1), age=.05, muscle=.45, weight=-.1, height=.1, skin='young_caucasian_female_bare', tone=(.78, .64, .54), tan=.8, freckles=.8,
+              eyes='bluegreen', brows='eyebrow001', brow_color=0x6b4f34, hair='ponytail01', hair_color=0xd9b27a,
+              shape={'head/head-oval': .5, 'nose/nose-point-up': .3, 'nose/nose-scale-horiz-decr': .3, 'mouth/mouth-angles-up': .5, 'cheek/*-cheek-bones-incr': .35, 'chin/chin-prominent-decr': .2},
+              suit=dict(cut='spring', colors=(0x14202b, 0xd9553a, 0xe8e0cf), side=True)),
+    tunde=dict(sex='male', race=dict(african=1), age=.0, muscle=.55, weight=-.2, height=.12, skin='young_african_male', tone=(1., .95, .92), tan=.2,
+               eyes='brown', brows='eyebrow003', brow_color=0x0c0907, hair=None,
+               shape={'head/head-rectangular': .35, 'cheek/*-cheek-bones-incr': .4, 'mouth/mouth-angles-up': .4, 'chin/chin-prominent-incr': .3, 'torso/torso-vshape-incr': .3},
+               suit=dict(cut='rash', colors=(0xf0b323, 0x17324d, 0x17324d), side=True), shorts=dict(colors=(0x17324d, 0xf0b323, 0xf4efe2), print='side')),
+    rin=dict(sex='female', race=dict(asian=1), age=.0, muscle=.4, weight=-.15, height=.04, skin='young_asian_female_bare', tone=(.78, .64, .55), tan=.6,
+             eyes='darkbrown', brows='eyebrow001', brow_color=0x120d0b, hair='rehmanpolanski_hair_bun_brown', hair_color=0x241b17,
+             shape={'head/head-oval': .3, 'mouth/mouth-angles-up': .3, 'nose/nose-scale-horiz-decr': .15, 'eyes/*-eye-scale-incr': .2, 'chin/chin-width-decr': .3},
+             suit=dict(cut='full', colors=(0x0f1418, 0x1f6f78, 0x7fb7a6), side=True)),
+    walt=dict(sex='male', race=dict(caucasian=1), age=.62, muscle=.4, weight=.12, height=.1, skin='old_caucasian_male_bare', tone=(.76, .62, .53), tan=1., beard=.75, beard_color=0xb9b2a6, freckles=.4,
+              eyes='lightblue', brows='eyebrow005', brow_color=0xa9a095, hair='short04', hair_color=0xd6d1c6,
+              shape={'head/head-square': .3, 'nose/nose-hump-incr': .4, 'nose/nose-scale-vert-incr': .3, 'mouth/mouth-angles-up': .4, 'chin/chin-width-incr': .3, 'cheek/*-cheek-volume-decr': .4},
+              suit=dict(cut='full', colors=(0x111315, 0x23303a, 0xc9a24b, 0x0b0c0d), side=False)),
+)

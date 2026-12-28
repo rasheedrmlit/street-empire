@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const part = (geo, id) => {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -9,73 +9,6 @@ const part = (geo, id) => {
 };
 const box = (w, h, d, x, y, z, id) => part(new THREE.BoxGeometry(w, h, d).translate(x, y, z), id);
 const cyl = (r1, r2, h, n, x, y, z, id) => part(new THREE.CylinderGeometry(r1, r2, h, n).translate(x, y, z), id);
-
-// Side profile in metres (length, height), extruded across the car's width.
-function extrude(points, width, bevel, id, smooth) {
-  const s = new THREE.Shape();
-  if (smooth) { s.moveTo(...points[0]); s.splineThru(points.slice(1).map((p) => new THREE.Vector2(...p))); }
-  else points.forEach((p, i) => (i ? s.lineTo(...p) : s.moveTo(...p)));
-  s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 4 });
-  g.translate(0, 0, -(width - bevel * 2) / 2).rotateY(Math.PI / 2);
-  return part(toCreasedNormals(g, 0.55), id);
-}
-
-// Parts: 0 paint, 1 glass, 2 rubber/trim, 3 headlamp, 4 tail lamp, 5 rim, 6 red beacon, 7 blue beacon, 8 taxi sign
-// Cars point towards -z.
-function car({ body, glass, w, wheelR, axles, lampY, front, rear, extras = [] }) {
-  const g = [extrude(body, w, 0.09, 0), extrude(glass, w - 0.2, 0.12, 1)];
-  // Pillars and roof skin over the glass
-  const roof = glass.filter((p) => p[1] > Math.max(...glass.map((q) => q[1])) - 0.12);
-  const x0 = Math.min(...roof.map((p) => p[0])), x1 = Math.max(...roof.map((p) => p[0])), ry = Math.max(...roof.map((p) => p[1]));
-  g.push(box(w - 0.32, 0.06, x1 - x0 + 0.06, 0, ry + 0.005, -(x0 + x1) / 2, 0));
-  g.push(box(w - 0.17, ry - 0.98, 0.09, 0, (ry + 0.96) / 2, -(x0 + x1) / 2 + 0.05, 0));
-  axles.forEach((z) => [-1, 1].forEach((s) => {
-    g.push(part(new THREE.CylinderGeometry(wheelR, wheelR, 0.24, 18).rotateZ(Math.PI / 2).translate(s * (w / 2 - 0.1), wheelR, -z), 2));
-    g.push(part(new THREE.CylinderGeometry(wheelR * 0.64, wheelR * 0.64, 0.26, 10).rotateZ(Math.PI / 2).translate(s * (w / 2 - 0.095), wheelR, -z), 5));
-  }));
-  [-1, 1].forEach((s) => {
-    g.push(box(0.42, 0.13, 0.1, s * (w / 2 - 0.34), lampY, -front + 0.03, 3));
-    g.push(box(0.44, 0.13, 0.08, s * (w / 2 - 0.32), lampY + 0.09, -rear - 0.01, 4));
-    g.push(box(0.16, 0.1, 0.12, s * (w / 2 + 0.05), 1.0, -(front * 0.28), 0));
-  });
-  g.push(box(w * 0.5, 0.18, 0.06, 0, lampY - 0.16, -front + 0.02, 2), box(w - 0.3, 0.1, 0.1, 0, 0.34, -front + 0.06, 2), box(w - 0.3, 0.1, 0.1, 0, 0.36, -rear - 0.04, 2));
-  g.push(...extras);
-  return mergeGeometries(g);
-}
-
-const SEDAN = {
-  w: 1.84, wheelR: 0.33, axles: [1.42, -1.38], lampY: 0.68, front: 2.38, rear: -2.34,
-  body: [[-2.34, 0.3], [-2.38, 0.62], [-2.3, 0.96], [-1.5, 1.02], [0.95, 1.0], [2.0, 0.86], [2.36, 0.7], [2.38, 0.42], [2.3, 0.28]],
-  glass: [[-1.95, 0.96], [-1.25, 1.4], [-0.5, 1.46], [0.2, 1.42], [1.15, 0.96]]
-};
-const SUV = {
-  w: 1.98, wheelR: 0.39, axles: [1.5, -1.42], lampY: 0.86, front: 2.4, rear: -2.36,
-  body: [[-2.36, 0.38], [-2.4, 0.8], [-2.36, 1.12], [1.05, 1.14], [2.16, 1.04], [2.4, 0.9], [2.4, 0.48], [2.3, 0.36]],
-  glass: [[-2.3, 1.08], [-2.05, 1.7], [-1.4, 1.78], [0.1, 1.74], [1.2, 1.08]]
-};
-const VAN = {
-  w: 2.05, wheelR: 0.37, axles: [1.75, -1.6], lampY: 0.84, front: 2.76, rear: -2.76,
-  body: [[-2.76, 0.4], [-2.78, 2.2], [-2.6, 2.32], [1.0, 2.32], [1.5, 2.1], [2.05, 1.2], [2.66, 1.02], [2.78, 0.8], [2.74, 0.4]],
-  glass: [[1.0, 1.24], [1.02, 1.98], [1.42, 2.0], [1.96, 1.24]]
-};
-
-export const buildCars = () => ({
-  sedan: car(SEDAN), suv: car(SUV), van: car(VAN),
-  taxi: car({ ...SEDAN, extras: [box(0.62, 0.17, 0.2, 0, 1.58, 0.42, 8)] }),
-  police: car({ ...SEDAN, extras: [box(0.56, 0.13, 0.26, -0.33, 1.56, 0.4, 6), box(0.56, 0.13, 0.26, 0.33, 1.56, 0.4, 7)] })
-});
-
-export const CAR_KINDS = /* glsl */`
-  if (k == 0) { gR = .22; gM = .35; diffuseColor.rgb = vColor; }
-  else if (k == 1) { diffuseColor.rgb = vec3(.012,.015,.018); gR = .05; gM = .2; }
-  else if (k == 2) { diffuseColor.rgb = vec3(.018); gR = .85; }
-  else if (k == 3) { diffuseColor.rgb = vec3(.8); gR = .1; gE = vec3(1.,.93,.8) * mix(.5, 7., uNight); }
-  else if (k == 4) { diffuseColor.rgb = vec3(.25,.01,.01); gR = .2; gE = vec3(1.,.04,.02) * mix(.15, 3.2, uNight); }
-  else if (k == 5) { diffuseColor.rgb = vec3(.36); gR = .3; gM = .9; }
-  else if (k == 6) { float f = step(.5, fract(uTime * 1.9)) * step(.4, fract(uTime * 9.)); diffuseColor.rgb = vec3(.3,0.,0.); gE = vec3(1.,.03,.05) * f * 8.; }
-  else if (k == 7) { float f = step(fract(uTime * 1.9), .5) * step(.4, fract(uTime * 9.)); diffuseColor.rgb = vec3(0.,.02,.3); gE = vec3(.05,.15,1.) * f * 8.; }
-  else { diffuseColor.rgb = vec3(.8,.7,.3); gE = vec3(1.,.82,.4) * mix(.2, 2.2, uNight); }`;
 
 // Trees: 0 bark, 1 foliage
 export function buildPalm() {
