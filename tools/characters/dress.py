@@ -113,7 +113,7 @@ def face_marks(B, bw=1.):
     ym = 6.605; w = .33; k = np.clip(1 - (x / w) ** 2, 0, 1)
     top = ym + .125 * k ** .6 - .02 * np.exp(-(x / .05) ** 2); bot = ym - .135 * k ** .6
     lip = sm(0, .035, np.minimum(top - y, y - bot)) * (x < w) * front * sm(1.2, 1.3, z)
-    a = np.clip((x - .12) / .47, 0, 1); by = 7.475 + .1 * np.sin(np.pi * (a * .75 + .02)) ** 1.3 - .05 * a; th = (.05 * (1 - .62 * a) + .01) * bw
+    a = np.clip((x - .12) / .47, 0, 1); by = 7.488 + .082 * np.sin(np.pi * (a * .78 + .03)) ** 1.3 - .05 * a; th = (.05 * (1 - .62 * a) + .01) * bw
     brow = sm(1.15, .55, abs(y - by) / th) * sm(.09, .15, x) * sm(.63, .54, x) * front
     jaw = np.interp(z, [.3, .6, 1.0, 1.35, 1.7], [7.0, 6.86, 6.68, 6.62, 6.60]); beard = sm(0, .1, jaw - y) * sm(5.95, 6.3, y - .25 * (z - .8)) * sm(.18, .5, z); mst = sm(0, .05, 6.86 - y) * sm(0, .04, y - 6.6) * sm(.42, .3, x) * front; beard = np.maximum(beard, mst) * (1 - lip)
     return lip, brow, beard
