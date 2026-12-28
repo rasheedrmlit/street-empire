@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import { U } from './materials.js';
 import { rng, CITIES } from './cities.js';
 import { kit } from './builder.js';
+import { carMeshes } from './cars.js';
 import { Crowd, Fighters, dressUp, FEMALE } from './people.js';
 
 const tmp = new THREE.Object3D(), col = new THREE.Color();
-const PAINT = [0x0c0d0f, 0x0c0d0f, 0x8f9498, 0xc9ccce, 0xdedcd6, 0x4b0f12, 0x14243c, 0x2f3437, 0x5c5347, 0x1e3230];
-const KINDS = ['sedan', 'suv', 'van', 'taxi', 'police'];
+// Real car parks are mostly white, black and grey, with the odd colour
+const PAINT = [0x08090a, 0x0b0c0e, 0x2a2d31, 0x4a4e52, 0x8f9498, 0xb9bcbe, 0xe2e1dc, 0xe2e1dc, 0x5a0d12, 0x8e1016, 0x10264a, 0x1c4a7a, 0x1d3a30, 0x6b5a43, 0xa8541a];
 
 /** Every car on screen, redrawn from scratch each frame through one mesh per body type. */
 export class Fleet {
   constructor(scene, cap = 64) {
-    const K = kit(); this.meshes = {};
-    KINDS.forEach((k) => { const m = new THREE.InstancedMesh(K.cars[k], K.car, cap); m.setColorAt(0, col.set(0)); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); this.meshes[k] = m; });
+this.meshes = carMeshes(cap); this.all = Object.values(this.meshes).flat(); this.all.forEach((m) => scene.add(m)); this.eye = new THREE.Vector3(); this.near = 42;
     const pool = (color, gain, shape) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
       uniforms: { uNight: U.uNight, uC: { value: new THREE.Color(color) } },
       vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }',
@@ -25,15 +25,15 @@ export class Fleet {
       fragmentShader: 'varying vec2 vU; void main(){ vec2 p = abs(vU - .5) * 2.; float a = (1. - smoothstep(.55, 1., p.x)) * (1. - smoothstep(.72, 1., p.y)); gl_FragColor = vec4(0., 0., 0., a * .8); }' });
     this.shade = make(new THREE.PlaneGeometry(2.7, 5.9).rotateX(-Math.PI / 2).translate(0, 0.035, 0), shade); this.shade.renderOrder = 1;
   }
-  begin() { KINDS.forEach((k) => { this.meshes[k].count = 0; }); this.head.count = this.tail.count = this.shade.count = 0; }
-  put(kind, x, y, z, ry, color, roll = 0, lights = true, pitch = 0) {
-    const m = this.meshes[kind]; if (m.count >= m.instanceMatrix.count) return;
+  begin() { this.all.forEach((m) => { m.count = 0; }); this.head.count = this.tail.count = this.shade.count = 0; }
+  put(kind, x, y, z, ry, color, roll = 0, lights = true, pitch = 0, brake = 0) {
+    const [hi, lo] = this.meshes[kind], m = Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) < this.near && hi.count < hi.instanceMatrix.count ? hi : lo; if (m.count >= m.instanceMatrix.count) return;
     tmp.position.set(x, y, z); tmp.rotation.set(pitch, ry, roll, 'YXZ'); tmp.scale.setScalar(1); tmp.updateMatrix();
-    m.setMatrixAt(m.count, tmp.matrix); m.setColorAt(m.count, col.set(color)); m.count++;
+    m.setMatrixAt(m.count, tmp.matrix); m.setColorAt(m.count, col.set(color)); m.car.array.set([brake, lights ? 1 : 0, (color * 0.0137 + kind.length * 0.31) % 1, lights ? 1 : 0], m.count * 4); m.count++;
     tmp.rotation.set(0, ry, 0); tmp.updateMatrix(); this.shade.setMatrixAt(this.shade.count++, tmp.matrix);
     if (lights) { this.head.setMatrixAt(this.head.count++, tmp.matrix); this.tail.setMatrixAt(this.tail.count++, tmp.matrix); }
   }
-  end() { [...KINDS.map((k) => this.meshes[k]), this.head, this.tail, this.shade].forEach((m) => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }); }
+  end() { this.all.forEach((m) => { m.visible = m.count > 0; m.car.needsUpdate = m.visible; }); [...this.all, this.head, this.tail, this.shade].forEach((m) => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }); }
 }
 
 const LANES = [[2.8, -1], [6.2, -1], [-2.8, 1], [-6.2, 1]];
@@ -48,11 +48,13 @@ export class Street {
   populate(city, night, weather) {
     const cfg = CITIES[city], r = rng(city + night), busy = (0.45 + cfg.density * 0.75) * (night ? 0.75 : 1);
     this.cars = []; this.parked = []; this.people = [];
-    const kind = () => { const a = r(); return a < (cfg.taxis || 0.05) ? 'taxi' : a < 0.93 ? (r() < 0.55 ? 'sedan' : r() < 0.75 ? 'suv' : 'van') : 'police'; };
+    // Every city drives something different
+    const mix = { sedan: 5, suv: 4, hatch: 2, coupe: 1.2, pickup: 1.2, van: 1.4, ...({ Houston: { pickup: 4.5 }, Phoenix: { pickup: 3.5 }, Denver: { pickup: 3, suv: 5 }, Detroit: { pickup: 2.6, coupe: 2.4 }, Miami: { coupe: 3.4 }, 'Los Angeles': { coupe: 3, hatch: 3 }, 'Las Vegas': { coupe: 3 }, 'New York': { van: 2.6, pickup: 0.3 }, Seattle: { hatch: 3.6 }, Atlanta: { suv: 5.5 } }[city]) }, sum = Object.values(mix).reduce((a, b) => a + b, 0);
+    const own = () => { let a = r() * sum; for (const k in mix) if ((a -= mix[k]) <= 0) return k; return 'sedan'; }, kind = () => (r() < (cfg.taxis || 0.05) ? 'taxi' : own());
     const paint = (k) => (k === 'taxi' ? 0xd99a12 : k === 'police' ? 0xe6e8ea : k === 'van' && r() < 0.6 ? 0xd8d8d2 : PAINT[Math.floor(r() * PAINT.length)]);
-    LANES.forEach(([x, d], i) => { let z = 70; while (z > -520) { z -= 11 + r() * 56 / busy; let k = kind(); if (k === 'police') k = 'sedan'; this.cars.push({ x, d, lane: i, z, k, c: paint(k), v: 8, top: 10 + r() * 5 }); } });
+    LANES.forEach(([x, d], i) => { let z = 70; while (z > -520) { z -= 11 + r() * 56 / busy; const k = r() < 0.03 ? 'police' : kind(); this.cars.push({ x, d, lane: i, z, k, c: paint(k), v: 8, top: 10 + r() * 5 }); } });
     for (const s of [-1, 1]) for (let z = 56; z > -260; z -= 6.4 + r() * 1.4) { const cz = ((z + 45) % 90 + 90) % 90 - 45; if (Math.abs(cz) > 17 && r() < 0.62 && !(s < 0 && z < 6 && z > -9) && !(s > 0 && z > 12 && z < 36)) // keep the club door and the camera's spot clear
-        { let k = kind(); if (k === 'police' || k === 'taxi') k = 'sedan'; this.parked.push([k, s * 9.75, z, s > 0 ? 0 : Math.PI, paint(k)]); } }
+        { const k = own(); this.parked.push([k, s * 9.75, z, s > 0 ? 0 : Math.PI, paint(k)]); } }
     const n = Math.min(this.max - 24, Math.round(95 * busy * (weather === 'rain' || weather === 'storm' ? 0.5 : 1)));
     const men = ['tee', 'hoodie', 'suit', 'leather', 'tank', 'bomber', 'shirt', 'cap', 'beanie'], cold = weather === 'rain' || weather === 'storm', person = (o, list) => { const k = (list || (r() < 0.46 ? FEMALE.slice(0, 5) : men)).filter((x) => !(cold && ['tank', 'crop', 'active', 'dress', 'shirt'].includes(x))); o.k = k[Math.floor(r() * k.length)]; o.look = dressUp(o.k, r); o.s = o.s || 0.96 + r() * 0.07; o.p = r(); this.people.push(o); return o; };
     for (let i = 0; i < n; i++) { const s = r() < 0.5 ? -1 : 1, d = r() < 0.5 ? -1 : 1, x = s * (13.4 + r() * 2.8), z = 60 - r() * 260;
@@ -72,10 +74,10 @@ export class Street {
       gap -= 7;
       if (!green) { const line = Math.ceil((p + 14.8) / 90) * 90 - 14.8 - 2.6, g = line - p; if (g > 0 && g < 46 && g > (o.v * o.v) / 14 - 1 && g < gap) { gap = g; lead = 0; } }
       const want = Math.min(o.top, Math.max(0, lead * 0.8 + (gap - 1.5) * 0.55)), acc = THREE.MathUtils.clamp((want - o.v) * 1.6, -7.5, 2.6);
-      o.v = Math.max(0, o.v + acc * dt); o.z += o.v * o.d * dt; o.pitch = THREE.MathUtils.lerp(o.pitch || 0, -acc * 0.0035, Math.min(1, dt * 6));
+      o.v = Math.max(0, o.v + acc * dt); o.brake = THREE.MathUtils.lerp(o.brake || 0, acc < -0.6 || o.v < 0.3 ? 1 : 0, Math.min(1, dt * 10)); o.z += o.v * o.d * dt; o.pitch = THREE.MathUtils.lerp(o.pitch || 0, -acc * 0.0035, Math.min(1, dt * 6));
       if (o.d < 0 && o.z < -520) o.z = 76; else if (o.d > 0 && o.z > 76) o.z = -520;
       if (this.props.length && o.z > -30) continue;
-      fleet.put(o.k, o.x, 0, o.z, o.d < 0 ? 0 : Math.PI, o.c, 0, true, -o.pitch);
+      fleet.put(o.k, o.x, 0, o.z, o.d < 0 ? 0 : Math.PI, o.c, 0, true, -o.pitch, o.brake || 0);
     }
     this.parked.forEach((p) => !(this.props.length && p[2] > -16) && fleet.put(p[0], p[1], 0, p[2], p[3], p[4], 0, false));
     this.props.forEach((p) => fleet.put(p.k, p.x, 0, p.z, p.ry, p.c, 0, p.lights !== false));

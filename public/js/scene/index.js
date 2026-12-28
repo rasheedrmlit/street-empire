@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLOW } from './cars.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -187,7 +188,7 @@ class CityScene {
       c.safe = THREE.MathUtils.clamp(c.safe + Math.floor(c.rand() * 3) - 1, 0, 3);
       const n = c.rand() < c.traffic * 0.62 ? 3 : c.rand() < 0.62 ? 2 : 1; let lanes = [0, 1, 2, 3].filter((l) => l !== c.safe).sort(() => c.rand() - 0.5).slice(0, n);
       if (c.lane !== c.safe && !lanes.includes(c.lane) && c.rand() < 0.7) lanes[0] = c.lane;
-      lanes.forEach((l) => c.rows.push({ l, z: -230 - c.rand() * 5, k: ['sedan', 'suv', 'van', 'sedan'][Math.floor(c.rand() * 4)], col: [0x0c0d0f, 0xc9ccce, 0x4b0f12, 0x14243c, 0xd8d8d2][Math.floor(c.rand() * 5)] }));
+      lanes.forEach((l) => c.rows.push({ l, z: -230 - c.rand() * 5, k: ['sedan', 'suv', 'van', 'hatch', 'pickup', 'taxi'][Math.floor(c.rand() * 6)], col: [0x0c0d0f, 0xc9ccce, 0x4b0f12, 0x14243c, 0xd8d8d2][Math.floor(c.rand() * 5)] }));
       c.next = rel * (1.02 - 0.24 * ramp) + 9;
     } }
     let near = false;
@@ -196,11 +197,11 @@ class CityScene {
       if (!o.done && Math.abs(o.z) < 4.3 && dx < 1.75 && !c.over) {
         if (c.grace <= 0) { c.hits++; c.streak = 0; c.grace = 1.5; this.shake = this.motion ? 1 : 0.15; this.hurt = 1; o.push = Math.sign(LANE[o.l] - c.x || 1) * 1.4; c.onTick({ type: 'hit', hits: c.hits }); if (c.hits > c.hitsAllowed) this.endChase(false); } o.done = true;
       } else if (!o.done && o.z > 4.6) { o.done = true; c.streak++; if (dx < 3.7) near = true; }
-      f.put(o.k, HIGHWAY_X + LANE[o.l] + (o.push || 0), 0, o.z, 0, o.col); return o.z < 24;
+      f.put(o.k, HIGHWAY_X + LANE[o.l] + (o.push || 0), 0, o.z, 0, o.k === 'taxi' ? 0xd99a12 : o.col); return o.z < 24;
     });
     if (near) c.onTick({ type: 'near' });
     if (!c.over && c.t >= c.duration) this.endChase(true);
-    const roll = -vx * 0.007, yaw = -vx * 0.022; f.put('sedan', HIGHWAY_X + c.x, 0.02 + Math.sin(this.scroll * 0.7) * 0.012, 0, yaw, 0x3d0a0d, roll);
+    const roll = -vx * 0.007, yaw = -vx * 0.022; f.put('coupe', HIGHWAY_X + c.x, 0.02 + Math.sin(this.scroll * 0.7) * 0.012, 0, yaw, 0x3d0a0d, roll);
     // Pursuit hangs back when you drive clean and closes in with every hit.
     const press = c.escaped ? 60 * (1.2 - Math.max(0, c.over)) : -c.hits * 1.7 - (c.over ? (1.1 - c.over) * 6 : 0);
     [[-1.7, 11.5], [2.1, 14.5]].forEach(([dx, z], i) => { const tx = THREE.MathUtils.clamp(c.x + dx * 1.5, -5.6, 5.6); c['p' + i] = THREE.MathUtils.lerp(c['p' + i] ?? tx, tx, Math.min(1, dt * (2.4 - i * 0.7))); const pz = Math.max(6, z + press) + Math.sin(c.t * 1.3 + i * 2) * 0.6; f.put('police', HIGHWAY_X + c['p' + i], 0, pz, 0, 0xe6e8ea); this.flash[i].position.set(HIGHWAY_X + c['p' + i], 2.6, Math.min(pz - 2, 9)); });
@@ -212,8 +213,8 @@ class CityScene {
 
   updateDrive(dt) {
     this.speed = 38; this.scroll += this.speed * dt; const f = this.fleet, t = U.uTime.value;
-    f.put('sedan', HIGHWAY_X + 1.8, 0.02 + Math.sin(this.scroll * 0.6) * 0.012, 0, 0, 0x3d0a0d);
-    [[-1.8, 0.55, 40, 'suv', 0xc9ccce], [5.4, 0.35, 90, 'van', 0xd8d8d2], [-5.4, 0.72, 150, 'sedan', 0x0c0d0f], [1.8, 0.92, 260, 'sedan', 0x14243c], [5.4, 0.35, 210, 'suv', 0x4b0f12]].forEach(([x, s, z0, k, c]) => f.put(k, HIGHWAY_X + x, 0, ((this.scroll * (1 - s) - z0 + 300) % 320) - 300, 0, c));
+    f.put('coupe', HIGHWAY_X + 1.8, 0.02 + Math.sin(this.scroll * 0.6) * 0.012, 0, 0, 0x3d0a0d);
+    [[-1.8, 0.55, 40, 'suv', 0xc9ccce], [5.4, 0.35, 90, 'van', 0xd8d8d2], [-5.4, 0.72, 150, 'pickup', 0x0c0d0f], [1.8, 0.92, 260, 'hatch', 0x14243c], [5.4, 0.35, 210, 'suv', 0x4b0f12]].forEach(([x, s, z0, k, c]) => f.put(k, HIGHWAY_X + x, 0, ((this.scroll * (1 - s) - z0 + 300) % 320) - 300, 0, c));
     if (this.motion) { this.eye.x = HIGHWAY_X + 1.8 + Math.sin(t * 0.3) * 1.6; }
   }
 
@@ -226,7 +227,7 @@ class CityScene {
     this.scene.fog.color.copy(a.low).lerp(a.mid, 0.45); this.scene.fog.density = a.fog;
     this.sun.color.copy(a.sunCol); this.sun.intensity = a.sunI + this.bolt * 2.5; this.hemi.color.copy(a.hemi); this.hemi.groundColor.copy(a.ground); this.hemi.intensity = a.hemiI + this.bolt * 1.5;
     U.uNight.value = a.night; U.uWet.value = a.wet; U.uRain.value = a.rain; U.uLit.value = a.lit; this.rain.visible = a.rain > 0.02;
-    this.renderer.toneMappingExposure = a.exp; this.scene.environmentIntensity = a.env;
+    this.renderer.toneMappingExposure = a.exp; GLOW.value.copy(a.hemi).multiplyScalar(0.5 * (1 - a.night * 0.9)); this.scene.environmentIntensity = a.env;
     if (this.envDirty && (this.airT || 0) < 0.4) { this.envDirty = false; const old = this.envRT; this.envRT = this.pmrem.fromScene(this.skyScene, 0, 1, 100); this.scene.environment = this.envRT.texture; if (old) old.dispose(); }
   }
   updateCamera(dt, t) {
@@ -260,7 +261,7 @@ class CityScene {
     const ms = now - this.last; this.last = now; if (document.hidden) return;
     const dt = Math.min(0.05, ms / 1000); this.frame++; this.adapt(ms);
     this.renderer.info.reset(); U.uTime.value += dt; const t = U.uTime.value; if (!this.root && !this.highway.root.visible) return;
-    this.applyAir(dt); this.fleet.begin();
+    this.applyAir(dt); this.fleet.eye = this.camera.position; this.fleet.begin();
     const road = this.highway.root.visible;
     if (this.chasing) this.updateChase(dt); else if (road) this.updateDrive(dt);
     if (road) { U.uScroll.value = this.scroll; this.highway.update(this.scroll); this.rain.material.uniforms.uDrive.value = this.speed; } else { this.rain.material.uniforms.uDrive.value = 0; }

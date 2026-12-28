@@ -46,6 +46,11 @@ def person(sex='male', race=(1, 0, 0), age=0.0, muscle=0.0, weight=0.0, height=0
     for k, w in (face or {}).items():
         if '*' in k: add(V, k.replace('*', 'l'), w); add(V, k.replace('*', 'r'), w)
         else: add(V, k, w)
+    # At ease: brows up and level, corners of the mouth lifted, eyes open
+    for k, w in (('eyebrows/eyebrows-trans-up', .15), ('eyebrows/eyebrows-angle-up', .12), ('mouth/mouth-angles-up', .5 if sex == 'female' else .35), ('eyes/l-eye-height2-incr', .25), ('eyes/r-eye-height2-incr', .25)): add(V, k, w)
+    # Narrower shoulders for men, and a slightly larger head: clothes add bulk that bare bodies do not have
+    k = sm(3.2, 4.6, V0[:, 1]) if sex == 'male' else 0 * V0[:, 1]; V[:, 0] *= 1 - .055 * k
+    h = sm(5.9, 6.7, V0[:, 1]) * (abs(V0[:, 0]) < 1.6); o = np.array([0, 6.3, .2]); V += (V - o) * (.045 * h)[:, None]
     return V
 
 # ---- Mesh tools -----------------------------------------------------------

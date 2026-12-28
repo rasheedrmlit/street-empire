@@ -316,7 +316,7 @@ test('every battle action is saved, so a reload cannot rewind a fight', () => {
 });
 
 test('prices follow supply and demand', () => {
-  const g = fresh(), city = g.world.currentCity, m = Economy.ensureMarket(g, city), run = (set) => { let sum = 0; for (let i = 0; i < 40; i++) { set(); Economy.tickMarkets(g); set(); sum += m.drift.Cocaine; } return sum / 40; };
+  const g = fresh(), city = g.world.currentCity, m = Economy.ensureMarket(g, city), calm = () => { m.news = []; m.mood = { Cocaine: { id: 'normal', left: 9 } }; }, run = (set) => { let sum = 0; for (let i = 0; i < 80; i++) { calm(); set(); Economy.tickMarkets(g); calm(); set(); sum += m.drift.Cocaine; } return sum / 80; };
   const even = run(() => { m.news = []; m.flow.Cocaine = 1; m.demand.Cocaine = 1; });
   const cut = run(() => { m.flow.Cocaine = 0.5; }), glut = run(() => { m.flow.Cocaine = 1.8; m.demand.Cocaine = 0.8; });
   assert.ok(cut > even * 1.1, `shortage ${cut} against ${even}`); assert.ok(glut < even * 0.9, `glut ${glut} against ${even}`);
@@ -343,4 +343,31 @@ test('an old market upgrades once and its owner loses nothing', () => {
   const cash = g.resources.cash; localStorage.setItem('streetEmpire_save', JSON.stringify(g));
   const h = Engine.loadGame(); assert.equal(h.resources.cash, cash + 4 * (25000 - Economy.DRUGS.Fentanyl.base));
   assert.ok(Object.values(h.prices).every((p) => p > 0)); Core.saveGame(h); assert.equal(Engine.loadGame().resources.cash, h.resources.cash);
+});
+
+test('prices swing widely but stay anchored', () => {
+  const g = fresh(), moves = [], seen = [];
+  for (let i = 0; i < 400; i++) { const was = {}; Object.entries(g.market).forEach(([c, m]) => { was[c] = { ...m.drift }; }); Economy.tickMarkets(g); Object.entries(g.market).forEach(([c, m]) => Economy.DRUG_NAMES.forEach((d) => { seen.push(m.drift[d]); if (was[c]) moves.push(Math.abs(m.drift[d] / was[c][d] - 1)); })); }
+  const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length; seen.sort((a, b) => a - b); const at = (p) => seen[Math.floor(seen.length * p)];
+  assert.ok(mean(moves) > 0.08 && mean(moves) < 0.2, `typical move ${mean(moves)}`); assert.ok(mean(seen) > 0.85 && mean(seen) < 1.35, `average ${mean(seen)}`);
+  assert.ok(at(0.01) < 0.62 && at(0.99) > 1.9, `range ${at(0.01)} to ${at(0.99)}`); assert.ok(seen.every((x) => Number.isFinite(x) && x > 0.15 && x < 4));
+});
+
+test('national news reaches every city, and saves without moods still trade', () => {
+  const g = fresh(); let wide = false;
+  Object.values(g.market).forEach((m) => { delete m.mood; }); assert.ok(Economy.getMarketState(g, 'Weed').why);
+  for (let i = 0; i < 300 && !wide; i++) { Economy.tickMarkets(g); const n = g.market[g.world.currentCity].news.find((x) => x.wide && x.left > 2); wide = !!n && Object.values(g.market).every((m) => m.news.some((x) => x.text === n.text)); }
+  assert.ok(wide);
+});
+
+test('a paid scout reports on a city without a trip, and the report ages', () => {
+  const g = fresh(), city = 'Miami' === g.world.currentCity ? 'Chicago' : 'Miami', cost = Engine.scoutCost(g), moves = g.world.moves;
+  g.resources.cash = cost - 1; assert.equal(Engine.scoutCity(g, city).success, false); assert.equal(g.resources.cash, cost - 1);
+  assert.equal(Engine.scoutCity(g, g.world.currentCity).success, false);
+  g.resources.cash = cost + 5000; assert.ok(Engine.scoutCity(g, city).success);
+  assert.equal(g.resources.cash, 5000); assert.equal(g.world.moves, moves); assert.notEqual(g.world.currentCity, city);
+  const r = Engine.scoutReport(g, city); Economy.DRUG_NAMES.forEach((d) => { assert.ok(r.prices[d] > 0); assert.ok(r.state[d].level); }); assert.ok(r.plugs.length); assert.equal(r.stale, false);
+  assert.equal(Engine.scoutCity(g, city).success, false, 'no paying twice for the same news'); assert.equal(g.resources.cash, 5000);
+  g.world.day += 2; assert.equal(Engine.scoutReport(g, city).stale, true); assert.ok(Engine.scoutCity(g, city).success);
+  assert.equal(Engine.scoutReport(Engine.loadGame(), city).age, 0);
 });
