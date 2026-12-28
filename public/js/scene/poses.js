@@ -50,10 +50,13 @@ export class Body {
       if (L.hand) { const f = V(...L.hand).applyQuaternion(T).add(P.Spine2), v = f.clone().sub(P[ua]), len = Math.min(v.length(), (b1 + b2) * 0.995); v.normalize(); const c = (b1 * b1 + len * len - b2 * b2) / (2 * b1 * len), h = Math.sqrt(Math.max(0, 1 - c * c)), pole = V(k * (L.elbow?.[0] ?? 0.5), L.elbow?.[1] ?? -1, L.elbow?.[2] ?? 0.2).applyQuaternion(T); pole.addScaledVector(v, -pole.dot(v)).normalize(); d1 = v.clone().multiplyScalar(c).addScaledVector(pole, h); d2 = f.sub(d1.clone().multiplyScalar(b1).add(P[ua])); }
       else { const a = (L.arm || 0) * RAD, ab = (L.away ?? 9) * RAD, e = a + (L.el ?? 14) * RAD; d1 = V(k * Math.sin(ab), -Math.cos(a) * Math.cos(ab), -Math.sin(a) * Math.cos(ab)).applyQuaternion(T); d2 = V(k * Math.sin(ab) * 0.35 - k * (L.across || 0), -Math.cos(e), -Math.sin(e)).normalize().applyQuaternion(T); }
       G[ua] = arc(this.dir(ua, fa).applyQuaternion(G[sh]), d1).multiply(G[sh]); put(fa, ua); G[fa] = arc(this.dir(fa, ha).applyQuaternion(G[ua]), d2).multiply(G[ua]); put(ha, fa); G[ha] = G[fa].clone();
+      if (!L.hand && !L.point) { // hanging arms: the palm turns in towards the thigh, shared between forearm and wrist
+        const now = this.palm[s].clone().applyQuaternion(G[ha]), want = V(-k, 0, 0.3).applyQuaternion(T); [now, want].forEach((x) => x.addScaledVector(d2, -x.dot(d2)).normalize());
+        const tw = arc(now, want); G[fa].premultiply(Q().slerp(tw, 0.45)); G[ha].premultiply(tw); }
       const fwd = this.at(s + 'HandMiddle1').sub(J(ha)).normalize();
       if (L.point) { G[ha] = arc(fwd.clone().applyQuaternion(G[ha]), V(...L.point).applyQuaternion(T)).multiply(G[ha]); if (L.palm) { const f = V(...L.point).normalize().applyQuaternion(T), now = this.palm[s].clone().applyQuaternion(G[ha]), want = V(...L.palm).applyQuaternion(T); [now, want].forEach((x) => x.addScaledVector(f, -x.dot(f)).normalize()); G[ha] = arc(now, want).multiply(G[ha]); } }
       const curl = L.curl ?? 22, m = this.palm[s];
-      FINGERS.forEach((f, i) => [1, 2, 3].forEach((j) => { const n = `${s}Hand${f}${j}`, par = j > 1 ? `${s}Hand${f}${j - 1}` : ha, nx = j < 3 ? `${s}Hand${f}${j + 1}` : null; put(n, par); const b = nx ? this.dir(n, nx) : this.dir(`${s}Hand${f}2`, n), ax = b.clone().cross(m).normalize(); G[n] = G[par].clone().multiply(Q().setFromAxisAngle(ax, (i === 0 && L.trigger ? 28 : curl + i * 3) * RAD * (j === 1 ? 0.8 : 1))); }));
+      FINGERS.forEach((f, i) => [1, 2, 3].forEach((j) => { const n = `${s}Hand${f}${j}`, par = j > 1 ? `${s}Hand${f}${j - 1}` : ha, nx = j < 3 ? `${s}Hand${f}${j + 1}` : null; put(n, par); const b = nx ? this.dir(n, nx) : this.dir(`${s}Hand${f}2`, n), ax = b.clone().cross(m).normalize(); G[n] = G[par].clone().multiply(Q().setFromAxisAngle(ax, (i === 0 && L.trigger ? 28 : curl * (0.62 + i * 0.16)) * RAD * (j === 1 ? 0.75 : 1))); }));
       [1, 2, 3].forEach((j) => { const n = `${s}HandThumb${j}`, par = j > 1 ? `${s}HandThumb${j - 1}` : ha; put(n, par); const ax = this.dir(`${s}HandThumb1`, `${s}HandThumb3`).cross(m).normalize(); G[n] = G[par].clone().multiply(Q().setFromAxisAngle(ax, curl * 0.4 * RAD)); });
     }
     // Local rotations blend cleanly between poses
@@ -80,10 +83,10 @@ export class Body {
   measure(kind) { const z = (t) => { const w = this.world(this.gait(kind, t)); return w.P[this.I.LeftFoot].z; }, [a, b] = kind === 'run' ? [0.06, 0.22] : [0.12, 0.36]; return (z(b) - z(a)) / (b - a); }
   idle(kind, t) {
     const b = Math.sin(t * 2 * Math.PI), s = Math.sin(t * 2 * Math.PI + 1), w = 0.095, base = { drop: 0.012, bend: 1.5 + b * 0.7, nod: 2, turn: s * 7, side: -2.2, roll: 2.4, x: 0.022, L: { foot: [-w - 0.045, 0, -0.05], out: 16 }, R: { foot: [w, 0, 0.02], out: 9 } };
-    if (kind === 'cross') { Object.assign(base.L, { hand: [0.16, 0.0 + b * 0.004, -0.2], elbow: [1, -0.75, -0.15], point: [1, 0.12, -0.12], curl: 30 }); Object.assign(base.R, { hand: [-0.13, -0.05 + b * 0.004, -0.235], elbow: [1, -0.75, -0.15], point: [-1, 0.2, 0.1], curl: 34 }); base.turn = s * 14; }
+    if (kind === 'cross') { Object.assign(base.L, { hand: [0.085, 0.005 + b * 0.004, -0.215], elbow: [1, -0.9, 0.05], point: [0.9, 0.3, 0.12], palm: [0.1, -0.2, 1], curl: 26 }); Object.assign(base.R, { hand: [-0.075, -0.06 + b * 0.004, -0.25], elbow: [1, -0.9, 0.05], point: [-0.95, 0.1, 0.25], palm: [0, 0.1, 1], curl: 20 }); base.turn = s * 14; }
     else if (kind === 'talk') { const g = Math.sin(t * 6 * Math.PI) * 0.03, h = Math.sin(t * 4 * Math.PI + 1); Object.assign(base.R, { hand: [0.17 + g, -0.09 + h * 0.05, -0.33], elbow: [0.8, -1, 0.3], point: [-0.35, 0.45 + h * 0.2, -1], palm: [-0.5, 0.8, 0.2], curl: 26 }); Object.assign(base.L, { arm: 4, el: 24, away: 11 }); base.turn = 4 + h * 5; base.nod = 1 + g * 60; }
     else if (kind === 'phone') { Object.assign(base.R, { hand: [0.06, -0.06, -0.3], elbow: [0.7, -1, 0.1], point: [-0.45, 0.75, -0.6], palm: [-0.1, 0.35, 1], curl: 42 }); Object.assign(base.L, { arm: 0, el: 20, away: 9 }); base.nod = 30 + b; base.turn = 5; base.bend = 6; }
-    else { Object.assign(base.L, { arm: -6, el: 22 + b, away: 10, curl: 28 }); Object.assign(base.R, { arm: -2, el: 18 + s, away: 9, curl: 30 }); }
+    else { Object.assign(base.L, { arm: -4, el: 16 + b, away: 9, curl: 24 }); Object.assign(base.R, { arm: 0, el: 13 + s, away: 8, curl: 26 }); }
     return this.pose(base);
   }
   /** Weapon up. aim 0 low ready, 1 shouldered; duck folds the legs behind cover. */

@@ -26,13 +26,18 @@ export function market(g) {
 }
 
 const LEVEL = { short: 'Shortage', tight: 'Short supply', even: '', loose: 'Plenty', flooded: 'Flooded' };
-const stateTag = (g, d) => { const l = Economy.getMarketState(g, d).level; return LEVEL[l] ? `<small class="lv ${l}">${LEVEL[l]}</small>` : ''; };
+const stateTag = (g, d) => { const m = Economy.getMarketState(g, d), l = m.level, wild = m.mood === 'wild' ? 'Volatile' : ''; return LEVEL[l] || wild ? `<small class="lv ${l}">${[LEVEL[l], wild && (LEVEL[l] ? 'volatile' : wild)].filter(Boolean).join(', ')}</small>` : ''; };
 export const tapeText = (t) => (t ? `${t.qty} ${t.drug} ${t.buy ? 'bought' : 'sold'} at ${money(t.price)}` : 'Watching the street');
-function news(g) { const l = g.market[g.world.currentCity].news || []; return l.length ? `<ul class="news">${l.map((n) => `<li class="${n.s < 1 || n.q > 1 ? 'up' : 'dn'}"><b>${n.drugs.length > 2 ? { hard: 'Hard product', party: 'Party product', psychedelic: 'Psychedelics' }[Economy.DRUGS[n.drugs[0]].category] || n.drugs.join(', ') : n.drugs.join(', ')}</b>${esc(n.text)}</li>`).join('')}</ul>` : ''; }
+function news(g) { const l = g.market[g.world.currentCity].news || []; return l.length ? `<ul class="news">${l.map((n) => `<li class="${n.s < 1 || n.q > 1 ? 'up' : 'dn'}"><b>${n.drugs.length > 2 ? { hard: 'Hard product', party: 'Party product', psychedelic: 'Psychedelics', pharma: 'Pills' }[Economy.DRUGS[n.drugs[0]].category] || n.drugs.join(', ') : n.drugs.join(', ')}</b>${esc(n.text)}</li>`).join('')}</ul>` : ''; }
 /** Supply against demand, why it is so, and where it is heading. */
 function balance(g, d) {
   const m = Economy.getMarketState(g, d), w = (x) => Math.max(4, Math.min(100, x * 50)), row = (n, x, c) => `<div class="sd ${c}"><span>${n}</span><i><b style="width:${w(x).toFixed(0)}%"></b></i><em>${pct(x * 100)}</em></div>`;
-  return `<div class="balance">${row('Supply', m.supply, 's')}${row('Demand', m.demand, 'd')}<p class="note">${esc(m.why)}. ${m.next > 0 ? '<b class="good">Stock is running down.</b>' : m.next < 0 ? '<b class="bad">Stock is building up.</b>' : 'Stock is steady.'}</p></div>`;
+  return `<div class="balance">${row('Supply', m.supply, 's')}${row('Demand', m.demand, 'd')}<p class="note">${esc(m.why)}. ${m.next > 0 ? '<b class="good">Stock is running down.</b>' : m.next < 0 ? '<b class="bad">Stock is building up.</b>' : 'Stock is steady.'}</p>${range(g, d)}</div>`;
+}
+/** Where today's price sits between its recent low and high here. */
+function range(g, d) {
+  const now = g.prices[d], h = [...(g.market[g.world.currentCity].history[d] || []), now], lo = Math.min(...h), hi = Math.max(...h), at = hi > lo ? (now - lo) / (hi - lo) * 100 : 50;
+  return `<div class="range"><span>${money(lo)}<small>recent low</small></span><i><b style="left:${at.toFixed(0)}%"></b></i><span>${money(hi)}<small>recent high</small></span></div>`;
 }
 /** Refresh the open board in place after a few seconds of street trade. */
 export function tick(g) {
@@ -45,6 +50,7 @@ export function tick(g) {
   });
   const d = S.open, box = document.getElementById('quote'); if (!Economy.DRUGS[d] || !box || box.contains(document.activeElement)) return;
   const max = maxQty(g, d); S.qty = Math.min(S.qty, max); ['qty', 'qtyn'].forEach((i) => { const n = document.getElementById(i); if (n) { n.max = max; if (n !== document.activeElement) n.value = S.qty; } });
+  const rg = document.querySelector('.balance .range'); if (rg) rg.outerHTML = range(g, d);
   box.innerHTML = quote(g, d); const seg = document.querySelectorAll('.ticket .seg button'); if (seg.length === 2) { seg[0].textContent = `Buy ${money(Economy.quoteBuy(g, d, 1).unit)}`; seg[1].textContent = `Sell ${money(Economy.quoteSell(g, d, 1).unit)}`; }
 }
 
@@ -188,12 +194,15 @@ export function travel(g) {
   const here = g.world.currentCity, sel = S.city && S.city !== here ? S.city : null;
   let h = `<header class="ph"><h1>Travel</h1><p>${g.travelBlocked > 0 ? 'Every road out is closed until the storm passes.' : 'A trip takes the rest of this part of the day.'}</p></header><div class="map"><svg viewBox="0 0 580 300" role="group" aria-label="Map of the United States"><polygon points="${OUTLINE.map((p) => xy(p).join(',')).join(' ')}"/>${sel ? `<line x1="${xy(GEO[here])[0]}" y1="${xy(GEO[here])[1]}" x2="${xy(GEO[sel])[0]}" y2="${xy(GEO[sel])[1]}"/>` : ''}${World.CITIES.map(({ name: n }) => { const [x, y] = xy(GEO[n]), m = Cartel.districts(g, n).filter((d) => d.owner === 'player').length, left = n === 'Chicago' ? '' : 'e'; const dy = { Philadelphia: 14, 'New York': -2, 'Los Angeles': 31, Phoenix: 3 }[n] || 4;
     return `<g class="pin ${n === here ? 'here' : ''} ${n === sel ? 'sel' : ''}" data-a="city" data-v="${n}" tabindex="0" role="button" aria-label="${n}${n === here ? ', you are here' : ''}"><circle class="hit" cx="${x}" cy="${y}" r="15"/><circle cx="${x}" cy="${y}" r="${4 + m * 1.500}" class="${m ? 'mine' : ''}"/><text x="${+x + (left ? 10 : -10)}" y="${+y + dy}" text-anchor="${left ? 'start' : 'end'}">${n}</text></g>`; }).join('')}</svg></div>`;
-  if (!sel) return h + `<p class="hint">Pick a city to see what you last knew about its prices.</p>`;
-  const I = g.intel[sel], heat = g.heat.cities[sel] || 0;
-  h += `<div class="card"><div class="card-h"><b>${sel}</b><span class="note">Heat ${pct(heat)}${I ? `, prices from day ${I.day}` : ''}</span></div>${btn(`Drive to ${sel}`, 'go', { v: sel }, { cls: 'primary wide', off: g.travelBlocked > 0 ? 'Roads are closed' : '' })}`;
-  if (!I) return h + '<p class="note">You have no price information for this city. Scouting and tips fill this in.</p></div>';
-  const l = Economy.DRUG_NAMES.filter((d) => I.prices[d]).map((d) => ({ d, a: g.prices[d], b: I.prices[d], r: I.prices[d] / g.prices[d] - 1, q: Economy.getQty(g, d) })).sort((x, y) => (y.q > 0) - (x.q > 0) || y.r - x.r);
-  return h + `<div class="rows cmp"><div class="row head"><span>Product</span><span>Here</span><span>There</span><span>Gap</span></div>${l.map((x) => `<div class="row ${x.q ? 'have' : ''}"><span class="nm">${x.d}${x.q ? ` <b>${x.q}</b>` : ''}</span><span>${money(x.a)}</span><span>${money(x.b)}</span><span class="${x.r > 0 ? 'good' : 'bad'}">${x.r > 0 ? '+' : ''}${pct(x.r * 100)}</span></div>`).join('')}</div></div>`;
+  if (!sel) return h + `<p class="hint">Pick a city to see its last known prices, or to pay a scout before you drive.</p>`;
+  const I = g.intel[sel], heat = g.heat.cities[sel] || 0, R = Engine.scoutReport(g, sel), rep = R && (!I || I.day <= R.day) ? R : null, cost = Engine.scoutCost(g);
+  const age = R && (R.age === 0 ? 'just in' : R.age < 3 ? `${R.age === 1 ? 'one part' : 'two parts'} of a day old` : `${plural(Math.floor(R.age / 3), 'day')} old`);
+  h += `<div class="card"><div class="card-h"><b>${sel}</b><span class="note">Heat ${pct(heat)}${I ? `, prices from day ${I.day}` : ''}</span></div><div class="go2">${btn(`Drive to ${sel}`, 'go', { v: sel }, { cls: 'primary', off: g.travelBlocked > 0 ? 'Roads are closed' : '' })}${btn(`${R ? 'Scout again' : 'Scout first'}<small>${money(cost)}, no move used</small>`, 'scoutcity', { v: sel }, { off: R && R.age === 0 ? 'The report is up to date' : g.resources.cash < cost ? 'Not enough cash' : '' })}</div>`;
+  if (R) h += `<div class="report ${R.stale ? 'stale' : ''}"><p><b>Scout's report</b><span class="note">${age}${R.stale ? ', the market has moved on' : ''}</span></p>${R.event ? `<p class="flag">${plain(R.event)}</p>` : ''}${R.news.length ? `<ul class="news">${R.news.map((n) => `<li class="${n.up ? 'up' : 'dn'}">${esc(n.text)}</li>`).join('')}</ul>` : '<p class="note">Nothing unusual on the street.</p>'}<p class="note">${R.heat > 60 ? 'Police are everywhere.' : R.heat > 25 ? 'Police are paying attention.' : 'Police are quiet.'}</p>${R.plugs.map((p) => `<p class="note"><b>${plain(p.name)}</b> ${p.busted ? 'is locked up' : `is selling ${p.drugs.join(', ')}`}</p>`).join('')}</div>`;
+  if (!I) return h + '<p class="note">You have no price information for this city. Pay a scout, or wait for a tip.</p></div>';
+  const l = Economy.DRUG_NAMES.filter((d) => I.prices[d] && (!Economy.DRUGS[d].crafted || Economy.getQty(g, d))).map((d) => ({ d, a: g.prices[d], b: I.prices[d], r: I.prices[d] / g.prices[d] - 1, q: Economy.getQty(g, d), s: rep && !rep.stale && rep.state[d] })).sort((x, y) => (y.q > 0) - (x.q > 0) || y.r - x.r);
+  const mark = (s) => { const t = s && [LEVEL[s.level], s.next > 0 ? 'rising' : s.next < 0 ? 'falling' : s.mood === 'wild' ? 'volatile' : ''].filter(Boolean).join(', '); return t ? `<small class="lv ${s.level}">${t[0].toUpperCase() + t.slice(1)}</small>` : ''; };
+  return h + `<div class="rows cmp"><div class="row head"><span>Product</span><span>Here</span><span>There</span><span>Gap</span></div>${l.map((x) => `<div class="row ${x.q ? 'have' : ''}"><span class="nm"><span><span>${x.d}${x.q ? ` <b>${x.q}</b>` : ''}</span>${mark(x.s)}</span></span><span>${money(x.a)}</span><span>${money(x.b)}</span><span class="${x.r > 0 ? 'good' : 'bad'}">${x.r > 0 ? '+' : ''}${pct(x.r * 100)}</span></div>`).join('')}</div><p class="note">Prices shift by the time you arrive.</p></div>`;
 }
 
 // ---- Money ------------------------------------------------------------------------

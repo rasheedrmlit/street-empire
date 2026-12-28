@@ -413,6 +413,38 @@
     return r;
   }
 
+  // ---- Paid scouts --------------------------------------------------------
+
+  const clock = (game) => game.world.day * 3 + game.world.period;
+  const SCOUT_STALE = 6; // periods, so two days
+
+  /** Someone who knows the city charges more as your name grows. Street smarts haggles it down. */
+  const scoutCost = (game) => Math.round((300 + 150 * Math.min(28, game.character.level)) * (1 - Math.min(0.3, game.character.stats.streetSmarts * 0.02)) / 10) * 10;
+
+  /** The last paid report on a city, with its age in parts of a day. */
+  function scoutReport(game, city) {
+    const r = game.scouts && game.scouts[city]; if (!r) return null;
+    const age = clock(game) - r.at; return { ...r, age, stale: age >= SCOUT_STALE };
+  }
+
+  /** Pay for a full look at another city before driving there. Takes no move. */
+  function scoutCity(game, city) {
+    if (!World.getCityByName(city)) return fail('Unknown city.');
+    if (city === game.world.currentCity) return fail("You're already here. Take a look around instead.");
+    const old = scoutReport(game, city); if (old && old.age === 0) return fail(`Your scout has nothing newer on ${city} yet.`);
+    const cost = scoutCost(game); if (game.resources.cash < cost) return fail(`A scout in ${city} wants ${money(cost)} up front.`);
+    game.resources.cash -= cost; const m = Economy.ensureMarket(game, city), prices = {}, state = {};
+    Economy.DRUG_NAMES.forEach((d) => {
+      prices[d] = Math.round(Economy.quoteMid(game, d, city)); const s = Economy.getMarketState(game, d, city); state[d] = { level: s.level, next: s.next, mood: s.mood };
+    });
+    const ev = game.marketEvent && game.marketEvent.city === city ? game.marketEvent.title : null;
+    game.scouts ||= {}; game.scouts[city] = { at: clock(game), day: game.world.day, period: game.world.period, prices, state, heat: Math.round(game.heat.cities[city] || 0), event: ev,
+      news: (m.news || []).map((n) => ({ text: n.text, up: n.s < 1 || n.q > 1 })),
+      plugs: (Economy.SUPPLIERS[city] || []).map((p) => ({ id: p.id, name: p.name, drugs: p.drugs, busted: ((game.supplierState && game.supplierState[p.id]) || {}).bustedUntilDay > game.world.day })) };
+    game.intel[city] = { day: game.world.day, prices: { ...prices } };
+    return settle(game, { success: true, message: `Your scout is back from ${city}. That cost ${money(cost)}.` });
+  }
+
   // ---- Moving around ----------------------------------------------------
 
   function travel(game, cityName) {
@@ -773,7 +805,7 @@
   window.Engine = {
     newGame, newGamePlus, loadGame, refresh, endPeriod, maxMoves,
     getWeather, policeRisk, here, money,
-    travel, visit, scout, layLow, clinic, clinicCost,
+    travel, visit, scout, scoutCity, scoutCost, scoutReport, layLow, clinic, clinicCost,
     startBattle, battleAct: (game, ...a) => { const r = Cartel.act(game, ...a); if (r.success) Core.saveGame(game); return r; }, endBattle, leaveRaid, startSkirmish, yieldSkirmish, encounterSkirmish,
     workCorner, sendConvoy, collectDebt, front: wrap(Ladder.front), forgive: wrap(Ladder.forgive), buyLot: wrap(Ladder.buyLot), upgradeArms: wrap(Ladder.upgradeArms),
     hire: wrap(Cartel.hire), dismiss: wrap(Cartel.dismiss), assign: wrap(Cartel.assign), setRoute: wrap(Cartel.setRoute),
