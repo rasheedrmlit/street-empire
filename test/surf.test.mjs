@@ -75,3 +75,8 @@ test('reloading the save gives the same rivals, and the needed score really is e
 });
 test('training costs what it says and stops at ten', () => { const c = C.newCareer(SURFERS[0], 4); c.cash = 1e6; for (let i = 0; i < 12; i++) C.train(c, 'air', 'coach'); assert.equal(c.skills.air, 10); assert.ok(!C.train(c, 'air', 'coach')); const [s, b] = C.tuned(c, SURFERS[0], BOARDS[0]); assert.ok(b.air > BOARDS[0].air && s.balance < SURFERS[0].balance); });
 test('holding up at the lip always takes you over the back', () => { const r = new Ride(new Wave(), SPOTS[0], BOARDS[1], SURFERS[0], WEATHER[0], rng(2)); for (let i = 0; i < 60 * 40 && r.phase !== 'done'; i++) { const go = r.phase === 'ride'; if (go) School.ease(r, 'finish'); r.step(1 / 60, go ? { ...NONE, steer: -r.wave.dir } : pilot(r)); } assert.equal(r.why, 'kick'); assert.ok(r.rideT < 12, `took ${r.rideT}`); });
+test('taking off never gives the camera a bad number, from the first frame in the air', () => {
+  for (let seed = 1; seed <= 8; seed++) { const r = new Ride(new Wave(), SPOTS[0], BOARDS[1], SURFERS[0], WEATHER[0], rng(seed)); let flew = 0;
+    for (let i = 0; i < 60 * 60 && r.phase !== 'done'; i++) { const go = r.phase === 'ride' || r.phase === 'air'; if (go) School.ease(r, 'air'); r.step(1 / 60, go ? { ...NONE, steer: r.phase === 'ride' && r.phi < 1 ? -r.wave.dir : 0, jump: r.f > 0.8 && r.phi > 0.3 } : pilot(r)); if (r.phase === 'air') flew++; for (const k of ['lift', 'spin', 'f', 'phi', 'S', 'V']) assert.ok(Number.isFinite(r[k]), `${k} is ${r[k]} in ${r.phase}`); }
+    assert.ok(flew > 10, 'took off'); }
+});
