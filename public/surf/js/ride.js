@@ -70,8 +70,10 @@ export class Ride {
     if (st >= 1.85 && st < 4.4 && q > -0.2) {
       if (c < -0.1 || this.phi < 0.55) { if (this.phi > 0.12 && this.V > vp * 0.75) { this.award('Off the lip', 118 * (0.75 + 0.16 * Math.sqrt(H)) * this.surfer.power * (this.V / vp), true); this.carved = 0.7; this.sw.a = 0; } this.phi = -0.55; this.turn = -1.5; this.V *= 0.94; this.f = 0.95; this.balance -= 0.05; }
       else if (H < 3.2 && this.balance > 0.42) { this.balance -= 0.36; this.phi = -0.7; this.f = 0.93; this.V *= 0.8; this.say('hit'); } else this.wipe('Pitched with the lip', 'Turn back down before you reach the lip, or launch off it.');
-    } else if (this.phi > 0.62 && c > 0.1 && this.rideT > 2.5) this.finish('kick', 'Kicked out clean'); else { this.f = 0.985; this.phi = Math.min(this.phi, 0.12); }
+    } else if (c > 0.1 && this.rideT > 2.5 && (this.phi > 0.62 || this.pushing())) this.finish('kick', 'Kicked out clean'); else { this.f = 0.985; this.phi = Math.min(this.phi, 0.12); }
   }
+  /** Holding up against the lip takes you over the back after half a second, however shallow you arrived. */
+  pushing() { if (this.rideT - (this.lipT ?? -9) > 0.1) this.lip0 = this.rideT; this.lipT = this.rideT; return this.rideT - this.lip0 > 0.5; }
   launch() { this.endTube(); const B = this.board, up = Math.sin(Math.max(0.35, this.phi)) * this.V; this.phase = 'air'; this.at = 0; this.aT = clamp(0.5 + 0.06 * up * B.air, 0.5, 1.35); this.aH = clamp(0.25 * up * B.air * 0.62, 0.35, 3.2); this.spin = 0; this.f0 = this.f; this.nose = 0; this.sw.a = 0; this.say('air'); }
   air(dt, inp) {
     const w = this.wave; this.at += dt; const k = this.at / this.aT; w.peel += (this.vp || this.spot.peel) * dt; this.rideT += dt; this.S += this.V * 0.85 * dt; const c = -inp.steer * w.dir; this.spin += c * 6.4 * Math.min(1.15, this.board.air) * dt; this.lift = this.aH * 4 * k * (1 - k); this.f = this.f0 + (0.6 - this.f0) * sm(0.2, 1, k); this.phi += (-0.35 - this.phi) * Math.min(1, dt * 2.6);
