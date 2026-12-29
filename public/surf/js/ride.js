@@ -6,7 +6,7 @@ export const NONE = { steer: 0, drive: false, stall: false, jump: false };
 
 export class Ride {
   constructor(wave, spot, board, surfer, weather, rand = Math.random) {
-    Object.assign(this, { wave, spot, board, surfer, weather, rand }); const H = this.H = spot.h; this.phase = 'wait'; this.t = 0; this.pts = 0; this.events = []; this.tricks = []; this.balance = 1; this.S = 0; this.f = 0; this.phi = 0; this.V = 0; this.turn = 0; this.pw = 0; this.tube = 0; this.tubeBest = 0; this.nose = 0; this.top = 0; this.rideT = 0; this.stroke = 0; this.dist = 0; this.count = {}; this.link = 0; this.sw = { a: 0, f: 0, q: 0, s: 0 };
+    Object.assign(this, { wave, spot, board, surfer, weather, rand }); const H = this.H = spot.h; this.phase = 'wait'; this.t = 0; this.pts = 0; this.events = []; this.tricks = []; this.balance = 1; this.S = 0; this.f = 0; this.phi = 0; this.V = 0; this.turn = 0; this.pw = 0; this.tube = 0; this.tubeBest = 0; this.nose = 0; this.top = 0; this.rideT = 0; this.stroke = 0; this.dist = 0; this.lift = 0; this.spin = 0; this.count = {}; this.link = 0; this.sw = { a: 0, f: 0, q: 0, s: 0 };
     wave.set(spot); wave.mature = 0; wave.peel = -3 * H; wave.scroll = 0; wave.amp = 1; this.m = 6 * H + wave.speed * (H > 6 ? 2.2 : 3.4); this.m0 = this.m; this.over = Math.max(0, H / board.best[1] - 1); this.under = Math.max(0, board.best[0] / H - 1); this.seed = rand() * 100;
     this.need = clamp((0.62 + 0.25 * Math.min(1, this.over)) / (board.paddle * surfer.paddle), 0.35, 0.9);
   }
@@ -74,7 +74,7 @@ export class Ride {
   }
   /** Holding up against the lip takes you over the back after half a second, however shallow you arrived. */
   pushing() { if (this.rideT - (this.lipT ?? -9) > 0.1) this.lip0 = this.rideT; this.lipT = this.rideT; return this.rideT - this.lip0 > 0.5; }
-  launch() { this.endTube(); const B = this.board, up = Math.sin(Math.max(0.35, this.phi)) * this.V; this.phase = 'air'; this.at = 0; this.aT = clamp(0.5 + 0.06 * up * B.air, 0.5, 1.35); this.aH = clamp(0.25 * up * B.air * 0.62, 0.35, 3.2); this.spin = 0; this.f0 = this.f; this.nose = 0; this.sw.a = 0; this.say('air'); }
+  launch() { this.endTube(); const B = this.board, up = Math.sin(Math.max(0.35, this.phi)) * this.V; this.phase = 'air'; this.at = 0; this.aT = clamp(0.5 + 0.06 * up * B.air, 0.5, 1.35); this.aH = clamp(0.25 * up * B.air * 0.62, 0.35, 3.2); this.spin = 0; this.lift = 0; this.f0 = this.f; this.nose = 0; this.sw.a = 0; this.say('air'); }
   air(dt, inp) {
     const w = this.wave; this.at += dt; const k = this.at / this.aT; w.peel += (this.vp || this.spot.peel) * dt; this.rideT += dt; this.S += this.V * 0.85 * dt; const c = -inp.steer * w.dir; this.spin += c * 6.4 * Math.min(1.15, this.board.air) * dt; this.lift = this.aH * 4 * k * (1 - k); this.f = this.f0 + (0.6 - this.f0) * sm(0.2, 1, k); this.phi += (-0.35 - this.phi) * Math.min(1, dt * 2.6);
     if (k < 1) return; this.lift = 0; const turns = Math.abs(this.spin) / (2 * Math.PI), n = Math.round(turns), err = Math.abs(turns - n) * 2 * Math.PI; if (err > 1.55 || this.q < -0.9) return this.wipe('Missed the landing', 'Bring the nose back round before you touch down.');
