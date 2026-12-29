@@ -8,6 +8,7 @@ import { Arms } from './guns.js';
 import { Soldier } from './soldier.js';
 import { DIFFICULTY } from './weapons.js';
 import { Vehicle } from './vehicle.js';
+import { Drone } from './drone.js';
 
 const RAD = Math.PI / 180, STAND = 1.65, CROUCH = 1.0, RADIUS = .35, WIND = { x: 0, y: 0, z: 2 };
 const CROWD = 9, POINTS = { kill: 100, head: 50, melee: 50, blast: 25, wave: 250 }, ARMOR_WAVE = 4;
@@ -16,19 +17,25 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math
 export class Sim {
   constructor({ op = 'port', step = 0, endless = false, difficulty = 'regular', rnd = Math.random } = {}) {
     const O = this.op = OPS[op]; this.endless = endless; this.score = 0; this.dark = false; this.order = null; this.waiting = []; this.fragCool = 8; this.ammoCool = 0;
-    this.vehicles = []; this.rnd = rnd; this.level = DIFFICULTY[difficulty]; this.boxes = O.build(); this.nav = new Nav(this.boxes, O); this.events = []; this.bullets = []; this.grenades = []; this.soldiers = []; this.time = 0;
+    this.vehicles = []; this.drones = []; this.pending = []; this.rnd = rnd; this.level = DIFFICULTY[difficulty]; this.boxes = O.build(); this.nav = new Nav(this.boxes, O); this.events = []; this.bullets = []; this.grenades = []; this.soldiers = []; this.time = 0;
     this.solid = this.boxes.filter((b) => !b.loose); this.mission = new Mission(endless ? [{ id: 'endless', kind: 'endless', goal: 'Hold out as long as you can', lost: 'Overrun.' }] : O.steps, step); this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
     this.physics(); const at = endless ? O.endless.start : this.mission.step.start || O.start;
     this.player = {
       team: 'us', pos: { x: at.x, y: 0, z: at.z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, height: STAND, aim: 0, crouched: false, sprinting: false, sliding: 0, ground: true, step: 0, recover: 0, frags: 3, use: false, melee: 0, camp: 0, anchor: { x: at.x, z: at.z },
       vitals: new Vitals(100, 4, 35), arms: new Arms(O.loadout), get dead() { return this.vitals.dead; }, get out() { return this.dead; }, get low() { return this.crouched; }, get eye() { return { x: this.pos.x, y: this.pos.y + this.height, z: this.pos.z }; }
     };
-    if (!endless) for (const [group, g] of Object.entries(O.groups)) if (step <= g.until) for (const [x, z, w] of g.list) this.soldiers.push(new Soldier(this, 'kar', x, z, w, { group }));
+    if (!endless) for (const [group, g] of Object.entries(O.groups)) if (step <= g.until && !(g.from > step)) for (const [x, z, w] of g.list) this.soldiers.push(new Soldier(this, 'kar', x, z, w, { group }));
     this.soldiers.push(new Soldier(this, 'us', at.x - 2, at.z - 2, O.loadout[0], { name: 'Cole', slot: 0 }), new Soldier(this, 'us', at.x - 2, at.z + 2, 'm249', { name: 'Reyes', slot: 1 }));
     if (O.pilot && !endless) { this.pilot = new Soldier(this, 'us', O.pilot.x, O.pilot.z, 'm17', { name: O.pilot.name, slot: 2, pilot: true, held: true }); this.soldiers.push(this.pilot); }
+    if (endless) for (const b of this.boxes) if (b.door) this.open(b);
     if (!endless) this.enterStep();
-    if (!endless) for (const s of O.steps.slice(0, step)) { if (s.effect === 'free') { this.pilot.held = false; this.pilot.pos = { x: at.x - 1, y: 0, z: at.z + 1 }; } if (s.effect === 'dark') this.dark = true; if (s.effect === 'blast') this.wreckTarget(); }
+    if (!endless) for (const s of O.steps.slice(0, step)) { if (s.effect === 'free') { this.pilot.held = false; this.pilot.pos = { x: at.x - 1, y: 0, z: at.z + 1 }; } if (s.effect === 'dark') this.dark = true; if (s.effect === 'strike') this.boxes.find((b) => b.strike === s.mark).hit = true; if (s.effect === 'breach' || s.effect === 'open') this.open(this.boxes.find((b) => b.door === s.mark)); if (s.effect === 'blast') this.wreckTarget(); }
   }
+  open(b) { b.gone = true; this.world.removeBody(b.body); }
+  /** Is the player holding the laser on the gun the jets need marked? */
+  painting() { const q = this.mission.step, p = this.player; if (q.kind !== 'paint' || this.mission.over || p.dead) return false; const e = p.eye, f = this.forward(p.yaw, p.pitch), x = q.at.x - e.x, y = q.at.y - e.y, z = q.at.z - e.z, l = Math.hypot(x, y, z); if (l > 130 || (x * f.x + y * f.y + z * f.z) / l < .9988) return false; const b = this.boxes.find((o) => o.strike === q.mark); b.gone = true; const ok = this.clear(e, q.at); b.gone = false; return ok; }
+  /** Timed bangs the player has set in motion: airstrikes and breaching charges. */
+  fuses(dt) { for (const f of this.pending.splice(0)) { if ((f.t -= dt) > 0) { this.pending.push(f); continue; } const b = f.box; if (f.kind === 'strike') { b.hit = true; this.explode({ x: b.x, y: 1.2, z: b.z }, 420, 13, 10, false); } else { this.open(b); this.explode({ x: b.x - .8, y: 1.2, z: b.z }, 130, 7, 7, false); } } }
   /** Whatever a step brings with it when it begins. */
   enterStep() { const v = this.mission.step.vehicle; if (v) this.armor(v); }
   armor(v) { for (const o of this.vehicles) if (o.dead) { o.box.gone = true; this.world.removeBody(o.box.body); } this.vehicles = this.vehicles.filter((o) => !o.dead); this.vehicles.push(new Vehicle(this, v)); }
@@ -37,7 +44,7 @@ export class Sim {
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   say(who, text) { this.emit('say', { who, text }); }
   drain() { const e = this.events; this.events = []; return e; }
-  foes(team) { return team === 'us' ? this.soldiers.filter((s) => s.team === 'kar' && !s.dead) : [this.player, ...this.soldiers.filter((s) => s.team === 'us')].filter((s) => !s.out); }
+  foes(team) { return team === 'us' ? [...this.soldiers.filter((s) => s.team === 'kar' && !s.dead), ...this.drones.filter((q) => !q.dead)] : [this.player, ...this.soldiers.filter((s) => s.team === 'us')].filter((s) => !s.out); }
   clear(a, b) {
     if (!clearLine(this.solid, a, b)) return false; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     for (const { body: { aabb: { lowerBound: l, upperBound: u } } } of this.loose) if (rayBox({ x0: l.x, x1: u.x, y0: l.y, y1: u.y, z0: l.z, z1: u.z }, a.x, a.y, a.z, dx, dy, dz, 1) >= 0) return false;
@@ -75,9 +82,9 @@ export class Sim {
   }
 
   // ---- Bullets ----------------------------------------------------------------
-  fire(spec, o, d, shooter) {
+  fire(spec, o, d, shooter, silent) {
     const mine = shooter === this.player; this.bullets.push({ r: spec.round, dmg: spec.damage * (shooter.team === 'kar' ? this.level.damage : mine ? 1 : .45), p: { ...o }, v: { x: d.x * spec.round.mps, y: d.y * spec.round.mps, z: d.z * spec.round.mps }, age: 0, team: shooter.team, mine, shooter, from: { x: shooter.pos.x, y: 1.5, z: shooter.pos.z }, skip: [], warned: [], id: this.shotId = (this.shotId || 0) + 1 });
-    this.emit('shot', { shooter, weapon: spec, mine, p: { ...o }, d }); if (shooter.team === 'us') this.noise(shooter.pos, spec.quiet ? 16 : 65);
+    if (silent) return; this.emit('shot', { shooter, weapon: spec, mine, p: { ...o }, d }); if (shooter.team === 'us') this.noise(shooter.pos, spec.quiet ? 16 : 65);
   }
   updateBullets(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i--) { const b = this.bullets[i]; b.last = { ...b.p }; let left = dt, live = true; while (live && left > 1e-6) { const h = Math.min(left, MAX_STEP); left -= h; live = this.advance(b, h); } if (!live) { b.done = true; this.bullets.splice(i, 1); this.emit('trail', { b }); } }
@@ -86,6 +93,7 @@ export class Sim {
     const o = { ...b.p }; stepBullet(b.r, b.p, b.v, WIND, dt); b.age += dt; const x = b.p.x - o.x, y = b.p.y - o.y, z = b.p.z - o.z, len = Math.hypot(x, y, z), d = { x: x / len, y: y / len, z: z / len };
     const wall = this.ray(o, d, len), body = this.hitBody(b, o, d, wall ? wall.t : len); this.near(b, o, d, body ? body.t : wall ? wall.t : len);
     if (b.r.boom && (body || wall)) return this.detonate(b, body, wall, o, d);
+    if (body?.who.drone) { this.emit('impact', { p: { x: o.x + d.x * body.t, y: o.y + d.y * body.t, z: o.z + d.z * body.t }, n: { x: -d.x, y: -d.y, z: -d.z }, s: 'steel', loose: true }); body.who.damage(b.dmg, b.mine); return false; }
     if (body) return this.hitSoldier(b, body, o, d); if (wall) return this.hitWall(b, wall, o, d); return b.age < 3 && b.p.y > -3 && Math.abs(b.p.z) < 200 && b.p.x > -100 && b.p.x < 300;
   }
   /** Rockets and cannon shells burst on whatever they touch first. */
@@ -96,6 +104,7 @@ export class Sim {
   hitBody(b, o, d, max) {
     let best = null; const test = (who, t, zone) => { if (t >= 0 && t <= max && (!best || t < best.t)) best = { who, t, zone }; };
     for (const f of this.foes(b.team)) {
+      if (f.drone) { const x = f.pos.x - o.x, y = f.pos.y - o.y, z = f.pos.z - o.z, m = x * d.x + y * d.y + z * d.z, c = x * x + y * y + z * z - m * m; if (c < .15) test(f, m - Math.sqrt(.15 - c), 'body'); continue; }
       if (b.skip.includes(f)) continue; const px = f.pos.x - o.x, pz = f.pos.z - o.z, along = px * d.x + pz * d.z; if (along < -2 || along > max + 2) continue;
       const you = f === this.player, h = you ? f.height + .12 : lerp(1.76, 1.2, f.crouch), fwd = you ? 0 : .14 + f.crouch * .1, hx = px + Math.cos(f.yaw) * fwd, hz = pz + Math.sin(f.yaw) * fwd, hy = f.pos.y + h - .13 - o.y;
       const m = hx * d.x + hy * d.y + hz * d.z, c = hx * hx + hy * hy + hz * hz - m * m; if (c < .0196) test(f, Math.max(0, m - Math.sqrt(.0196 - c)), 'head');
@@ -151,6 +160,7 @@ export class Sim {
   explode(at, power, radius, push, mine, foe) {
     const p = { x: at.x, y: at.y + .15, z: at.z }; this.emit('explode', { p, big: power > 200 }); this.noise(p, 50); const by = { from: p, mine, blast: true };
     for (const s of [this.player, ...this.soldiers]) { const e = s.eye, d = { x: e.x - p.x, y: e.y - .6 - p.y, z: e.z - p.z }, l = Math.hypot(d.x, d.y, d.z); if (l > radius || s.dead || !(this.clear(p, e) || this.clear(p, { x: e.x, y: e.y - .8, z: e.z }))) continue; const f = l < 5 ? 1 : ((radius - l) / (radius - 5)) ** 2; if (s.team === 'us' && s !== this.player && !mine) continue; this.hurt(s, power * f * (s !== this.player ? 1 : mine ? .8 : foe ? .3 + .45 * this.level.damage : .25), { x: d.x / l * 3, y: 0, z: d.z / l * 3 }, by, false); }
+    if (!foe) for (const q of this.drones) if (Math.hypot(q.pos.x - p.x, q.pos.y - p.y, q.pos.z - p.z) < 5) q.damage(60, mine);
     this.blast(p, 8, push);
   }
 
@@ -189,16 +199,16 @@ export class Sim {
     const back = p.recover * Math.min(1, 6 * dt); p.recover -= back; p.pitch -= back;
   }
   playerShot(s) {
-    const p = this.player; s.lift ??= solveAim(s.round, s.zero, 0).elevation; this.stats.shots++; this.fire(s, p.eye, this.cone(this.forward(p.yaw, p.pitch + s.lift), this.spread()), p);
+    const p = this.player; s.lift ??= solveAim(s.round, s.zero, 0).elevation; this.stats.shots++; for (let k = 0; k < (s.pellets || 1); k++) this.fire(s, p.eye, this.cone(this.forward(p.yaw, p.pitch + s.lift), s.pellets ? s.cone + this.spread() * .3 : this.spread()), p, k > 0);
     // Kick is the real momentum of the round and its gas, divided by the weight of the weapon
-    const k = (s.recoilless ? 3 : recoil(s.round, s.kg)) * .27 * RAD * (p.crouched ? .75 : 1); p.pitch = Math.min(1.5, p.pitch + k); p.yaw += (this.rnd() - .5) * .7 * k; p.recover += k * .6;
+    const k = (s.recoilless ? 3 : recoil(s.round, s.kg) * (s.pellets || 1) * (s.pellets ? .8 : 1)) * .27 * RAD * (p.crouched ? .75 : 1); p.pitch = Math.min(1.5, p.pitch + k); p.yaw += (this.rnd() - .5) * .7 * k; p.recover += k * .6;
   }
   near() { const q = this.mission.step, p = this.player.pos; return this.arrived() && (!q.escort || !this.pilot.out && Math.hypot(this.pilot.pos.x - q.at.x, this.pilot.pos.z - q.at.z) < q.r + 1); }
   /** Is the player at the objective, whoever else still has to get there? */
   arrived() { const q = this.mission.step, p = this.player.pos; return !!q.r && !this.mission.over && Math.hypot(p.x - q.at.x, p.z - q.at.z) < q.r; }
   /** What the use key would do here: 'step', 'ammo' or null. */
   usable() {
-    if (this.mission.step.kind === 'use' && this.near()) return 'step'; const p = this.player; if (this.ammoCool > 0 || p.arms.guns.every((g) => g.reserve >= g.spec.reserve) && p.frags >= 3) return null;
+    if (this.mission.step.kind === 'use' && this.near() || this.painting()) return 'step'; const p = this.player; if (this.ammoCool > 0 || p.arms.guns.every((g) => g.reserve >= g.spec.reserve) && p.frags >= 3) return null;
     return this.boxes.some((b) => b.ammo && Math.hypot(b.x - p.pos.x, b.z - p.pos.z) < 2.2) ? 'ammo' : null;
   }
   resupply(dt) {
@@ -221,28 +231,28 @@ export class Sim {
   }
 
   step(dt, input = {}) {
-    dt = Math.min(dt, .05); this.time += dt; this.updatePlayer(dt, input); for (const s of this.soldiers) s.update(dt); for (const v of this.vehicles) v.update(dt);
+    dt = Math.min(dt, .05); this.time += dt; this.updatePlayer(dt, input); for (const s of this.soldiers) s.update(dt); for (const v of this.vehicles) v.update(dt); for (const q of this.drones) q.update(dt); this.drones = this.drones.filter((q) => !q.dead); this.fuses(dt);
     // Keep living soldiers from standing inside each other
     for (let i = 0; i < this.soldiers.length; i++) for (let j = i + 1; j < this.soldiers.length; j++) { const a = this.soldiers[i], b = this.soldiers[j]; if (a.dead || b.dead) continue; const x = b.pos.x - a.pos.x, z = b.pos.z - a.pos.z, d = Math.hypot(x, z); if (d < .75 && d > .001) { const k = (.75 - d) / d * .25; a.pos.x -= x * k; a.pos.z -= z * k; b.pos.x += x * k; b.pos.z += z * k; } }
     this.fragCool -= dt; this.resupply(dt); this.updateBullets(dt); this.updateGrenades(dt); this.world.step(1 / 60, dt, 3); this.updateMission(dt); if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.destroyTarget();
   }
-  spawn(x, z, w) { const s = new Soldier(this, 'kar', x, z, w); this.soldiers.push(s); s.notice(this.player.pos); }
+  spawn(x, z, w) { if (w === 'drone') { this.drones.push(new Drone(this, x, z)); return; } const s = new Soldier(this, 'kar', x, z, w); this.soldiers.push(s); s.notice(this.player.pos); }
   updateMission(dt) {
     const m = this.mission, p = this.player, was = m.index, before = m.state, q = m.step;
-    for (const w of m.update(dt, { alive: this.groupAlive(), near: this.near(), armor: this.vehicles.filter((v) => !v.dead).length, use: p.use, dead: p.dead })) {
-      if (w.n) { if (w.n > 1) { this.score += POINTS.wave * (w.n - 1); this.emit('points', { n: POINTS.wave * (w.n - 1), why: 'Wave held' }); } this.waiting = crowd(w.n); const heavy = this.op.endless.armor && w.n % ARMOR_WAVE === 0; if (heavy) this.armor(this.op.endless.armor); this.say('Reyes', heavy ? 'Armor on the road! Get the AT4 up!' : w.n % 5 ? 'Here they come again.' : 'Big one this time. Make every round count.'); } else { w.list.forEach((e) => this.spawn(...e)); if (w.say) this.say(...w.say); } this.emit('wave', { n: w.n || m.sent });
+    for (const w of m.update(dt, { alive: this.groupAlive(), near: this.near(), armor: this.vehicles.filter((v) => !v.dead).length, use: p.use, paint: this.painting(), dead: p.dead })) {
+      if (w.n) { if (w.n > 1) { this.score += POINTS.wave * (w.n - 1); this.emit('points', { n: POINTS.wave * (w.n - 1), why: 'Wave held' }); } this.waiting = crowd(w.n); const heavy = this.op.endless.armor && w.n % ARMOR_WAVE === 0; if (heavy) this.armor(this.op.endless.armor); const fly = this.op.endless.drones && w.n % 3 === 0; if (fly) for (let i = 0; i < Math.min(6, 1 + w.n / 3); i++) this.spawn(this.op.endless.start.x - 60, (i - 2) * 9, 'drone'); this.say('Reyes', fly ? 'Drones! Shoot them down before they dive.' : heavy ? 'Armor on the road! Get the AT4 up!' : w.n % 5 ? 'Here they come again.' : 'Big one this time. Make every round count.'); } else { w.list.forEach((e) => this.spawn(...e)); if (w.say) this.say(...w.say); } this.emit('wave', { n: w.n || m.sent });
     }
     // Endless crowds arrive in turns, from doors the player cannot see
     if (this.waiting.length && (this.gap = (this.gap || 0) - dt) <= 0 && this.foes('us').length < CROWD) { const open = this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28 && !this.clear({ x, y: 1.6, z }, p.eye)), list = open.length ? open : this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28), [x, z] = list[Math.floor(this.rnd() * list.length)]; this.gap = .9; this.spawn(x + this.rnd() - .5, z + this.rnd() - .5, this.waiting.shift()); }
     if (q.warn && m.index === was && m.left < 12 && !this.warned) { this.warned = true; this.say('Cole', 'Charge is about to blow. Get clear of the radar!'); }
     if (this.order && Math.hypot(this.order.x - p.pos.x, this.order.z - p.pos.z) > 50) this.order = null;
     if (m.index === was && m.state === before) return;
-    if (m.index !== was || m.state === 'won') { if (q.effect === 'dark') { this.dark = true; this.emit('dark'); } if (q.effect === 'blast') this.destroyTarget(); if (q.effect === 'free') { this.pilot.held = false; this.emit('freed'); } if (m.state === 'play') this.enterStep(); }
-    if (m.state === 'won') { this.score += this.op.par > this.time ? Math.round((this.op.par - this.time) * 10) : 0; this.say(...this.op.won); if (this.op.finale) this.fuse = 1.6; } else if (m.state === 'lost' && !p.dead) this.destroyTarget(); else if (m.state === 'play' && m.step.say) this.say(...m.step.say);
+    if (m.index !== was || m.state === 'won') { if (q.effect === 'dark') { this.dark = true; this.emit('dark'); } if (q.effect === 'blast') this.destroyTarget(); if (q.effect === 'free') { this.pilot.held = false; this.emit('freed'); } if (q.effect === 'strike' || q.effect === 'breach') { const box = this.boxes.find((b) => (b.strike || b.door) === q.mark); this.pending.push({ kind: q.effect, box, t: q.effect === 'strike' ? 3.2 : 2.6 }); this.emit(q.effect, { p: { x: box.x, y: 1.5, z: box.z } }); } if (q.effect === 'open') this.open(this.boxes.find((b) => b.door === q.mark)); if (m.state === 'play') { this.enterStep(); for (const [group, g] of Object.entries(this.op.groups)) if (g.from === m.index) for (const [x, z, w] of g.list) this.soldiers.push(new Soldier(this, 'kar', x, z, w, { group })); } }
+    if (m.state === 'won') { this.score += this.op.par > this.time ? Math.round((this.op.par - this.time) * 10) : 0; this.say(...this.op.won); if (this.op.finale) this.fuse = 1.6; } else if (m.state === 'lost' && !p.dead) { if (this.op.launch) this.emit('launch'); else this.destroyTarget(); } else if (m.state === 'play' && m.step.say) this.say(...m.step.say);
     this.emit('phase', { phase: m.phase });
   }
   /** Enemies who matter to the current step. */
-  groupAlive() { const g = this.mission.step.group; return this.soldiers.filter((s) => s.team === 'kar' && !s.dead && (!g || s.group === g)).length + this.waiting.length + (this.endless ? this.vehicles.filter((v) => !v.dead).length : 0); }
+  groupAlive() { const g = this.mission.step.group; return this.soldiers.filter((s) => s.team === 'kar' && !s.dead && (!g || s.group === g)).length + this.waiting.length + (this.endless ? this.vehicles.filter((v) => !v.dead).length + this.drones.length : 0); }
   wreckTarget() {
     const b = this.boxes.find((q) => q.target); b.gone = true; this.world.removeBody(b.body); this.wreck = []; const w = b.sx / 2, h = b.sy;
     for (const [sx, sy, sz, x, y, z] of [[w * .95, h * .5, b.sz * .9, -w / 2, h * .28, 0], [w * .95, h * .45, b.sz * .9, w / 2, h * .28, 0], [.5, 2, .5, 0, h + .2, 0], [.3, 2.6, 2.4, 0, h + 2.4, -1.4], [.3, 2.6, 2.4, 0, h + 2.4, 1.4]]) this.wreck.push(this.addLoose({ x: b.x + x, y, z: b.z + z, sx, sy, sz, s: 'steel', look: 'radar' }, 220)); return b;

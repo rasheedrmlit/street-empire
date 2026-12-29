@@ -47,9 +47,9 @@ export function clearLine(boxes, a, b) {
 /** One-metre walk grid with A* and cover search. */
 export class Nav {
   constructor(boxes, { length, half }) {
-    this.boxes = boxes; this.low = boxes.filter((b) => b.y1 > .3 && b.y0 < 1.8); this.W = length; this.half = half; this.H = half * 2; this.blocked = new Uint8Array(this.W * this.H);
+    this.boxes = boxes; this.low = boxes.filter((b) => b.y1 > .3 && b.y0 < 1.8 && !b.door); this.W = length; this.half = half; this.H = half * 2; this.blocked = new Uint8Array(this.W * this.H);
     for (const b of boxes) {
-      if (b.y1 < .3 || b.y0 > 1.8) continue; const rx = Math.max(b.sx / 2 + .4, .51), rz = Math.max(b.sz / 2 + .4, .51); // a thin wall between two cells must still block
+      if (b.y1 < .3 || b.y0 > 1.8 || b.door) continue; const rx = Math.max(b.sx / 2 + .4, .51), rz = Math.max(b.sz / 2 + .4, .51); // a thin wall between two cells must still block
       for (let i = 0; i < this.blocked.length; i++) { const c = this.center(i); if (Math.abs(c.x - b.x) < rx && Math.abs(c.z - b.z) < rz) this.blocked[i] = 1; }
     }
     this.cost = new Float32Array(this.blocked.length); this.prev = new Int32Array(this.blocked.length);

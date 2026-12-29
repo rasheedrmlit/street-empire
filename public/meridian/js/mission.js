@@ -13,9 +13,10 @@ export class Mission {
     this.time += dt; while (q.waves && this.sent < q.waves.length && this.time >= q.waves[this.sent].t) out.push(q.waves[this.sent++]);
     if (this.left) this.left = Math.max(0, this.left - (q.kind === 'hold' && q.r && !s.near ? 0 : dt)); // leaving the ground you hold stops the clock
     let next = false;
-    if (q.kind === 'clear') next = !s.alive; else if (q.kind === 'destroy') next = !s.armor; else if (q.kind === 'use') { this.done = s.near && s.use ? this.done + dt : 0; next = this.done >= q.seconds; }
-    else if (q.kind === 'hold') next = !this.left; else if (q.kind === 'reach') { next = s.near; if (!next && q.limit && !this.left) this.state = 'lost'; }
+    if (q.kind === 'clear') next = !s.alive; else if (q.kind === 'destroy') next = !s.armor; else if (q.kind === 'paint') { this.done = s.paint && s.use ? this.done + dt : 0; next = this.done >= q.seconds; } else if (q.kind === 'use') { this.done = s.near && s.use ? this.done + dt : 0; next = this.done >= q.seconds; }
+    else if (q.kind === 'hold') next = !this.left; else if (q.kind === 'reach') next = s.near;
     else if (q.kind === 'endless') { if (s.alive) this.rest = REST; else if ((this.rest -= dt) <= 0) { this.rest = REST; out.push({ n: ++this.wave }); } }
+    if (!next && q.limit && !this.left) { this.state = 'lost'; return out; }
     if (next) { if (this.index === this.steps.length - 1) this.state = 'won'; else { this.index++; this.enter(); } }
     return out;
   }

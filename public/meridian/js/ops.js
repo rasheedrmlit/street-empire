@@ -92,6 +92,33 @@ function pass() {
   b.forEach((q, i) => { q.id = i; }); return b;
 }
 
+// ---- Meridian Site, a launch complex in the desert at midday ----------------------
+function site() {
+  const L = 230, H = 42, b = [], bag = (x, z, sx, sz) => box(b, x, z, 0, sx, sz, 1.15, 'bag'), hesco = (x, z, sx, sz, sy = 1.35) => box(b, x, z, 0, sx, sz, sy, 'earth', 'hesco'), barrier = (x, z, sx, sz) => box(b, x, z, 0, sx, sz, 1.1, 'concrete', 'barrier');
+  const rock = (x, z, sx, sz, sy) => box(b, x, z, 0, sx, sz, sy, 'concrete', 'rock'), crate = (x, z, y = 0) => box(b, x, z, y, 1, 1, 1, 'wood', 'crate', { loose: true }), shut = (x, z, tint, sx = 12, sz = 2.5) => box(b, x, z, 0, sx, sz, 2.6, 'steel', 'container', { tint });
+  box(b, L / 2, 0, -2, L + 60, H * 2, 2, 'earth', 'ground');
+  for (const z of [-H, H]) box(b, L / 2, z, 0, L, 1, 1.9, 'earth', 'drift'); for (const x of [0, L]) box(b, x, 0, 0, 1, H * 2, 1.9, 'earth', 'drift');
+  // Dry wash and the outer post
+  rock(13, 0, 4, 10, 2.8); rock(20, -14, 6, 4, 2.3); rock(22, 14, 5, 4, 1.35); rock(29, -3, 3.4, 3, 1.3); rock(33, 9, 3, 4, 1.35); rock(30, -24, 5, 6, 2.6); rock(35, 27, 6, 5, 2.4);
+  hesco(47, -7, 1.2, 6); hesco(47, 7, 1.2, 6); hesco(44, -18, 6, 1.2); bag(52, 0, .7, 4); building(b, 55, 16, 8, 7, 3, .25, 'concrete'); box(b, 57, -12, 0, 8, 2.5, 3, 'steel', 'tank'); crate(51, 9); crate(51.2, 10.1); ammo(b, 58, 9.4); barrier(62, -4, .6, 5); barrier(64, 6, .6, 5);
+  // Outer wall, open at the gate and at both ends, and the two flak guns behind it
+  wall(b, 'z', 78, -34, 34, 3, .4, 'concrete', [[-22, 5, 0, 3], [0, 11, 0, 3], [22, 5, 0, 3]], 'compound');
+  box(b, 97, -28, 0, 4, 4, 2, 'steel', 'flak', { strike: 'a' }); box(b, 97, 28, 0, 4, 4, 2, 'steel', 'flak', { strike: 'b' }); for (const s of [-1, 1]) { hesco(92.6, s * 28, 1.2, 7); hesco(97, s * 23.4, 7, 1.2); }
+  hesco(86, -8, 1.2, 5); hesco(86, 9, 1.2, 5); bag(93, 0, .7, 6); barrier(104, -9, .6, 5); barrier(104, 9, .6, 5); shut(88, 18, 0x9c8a66, 6); shut(106, -20, 0x7d7458, 2.5, 6); hesco(111, 5, 1.2, 4); hesco(111, -5, 1.2, 4); ammo(b, 88, -13); ammo(b, 113, -10); crate(100, 14); crate(101.1, 14.2); crate(100.4, 14, 1); rock(110, 33, 5, 4, 1.4);
+  // The bunker: entrance hall, corridor with a room either side, control room
+  const h = 4.2, W = (axis, at, from, to, doors) => wall(b, axis, at, from, to, h, .5, 'concrete', doors.map(([c, w]) => [c, w, 0, 2.7]));
+  W('z', 120, -20, 20, [[0, 3]]); W('z', 184, -20, 20, [[10, 3]]); W('x', -20, 119.75, 184.25, []); W('x', 20, 119.75, 184.25, []); box(b, 152, 0, h, 65, 41, .4, 'concrete', 'slab');
+  box(b, 120, 0, 0, .5, 3, 2.7, 'steel', 'blastdoor', { door: 'front' }); box(b, 184, 10, 0, .5, 3, 2.7, 'steel', 'blastdoor', { door: 'back' });
+  W('z', 134, -20, 20, [[-11, 2.4], [0, 2.8], [11, 2.4]]); W('z', 160, -20, 20, [[-11, 2.4], [0, 2.8], [11, 2.4]]); W('x', -3, 134.25, 159.75, [[147, 2.4]]); W('x', 3, 134.25, 159.75, [[147, 2.4]]);
+  barrier(126, -5, .6, 4); barrier(126, 6, .6, 4); box(b, 130, -15, 0, 2, 5, 1.3, 'steel', 'rack'); box(b, 129.5, 15, 0, 3, 3, 1.2, 'wood', 'sleepers'); ammo(b, 123, 12);
+  for (const x of [139, 144, 151, 156]) box(b, x, -17.6, 0, 2, 3.6, 1.2, 'steel', 'bunk'); box(b, 147, -9.5, 0, 5, 1.2, 1, 'wood', 'bench'); box(b, 139, -8, 0, 1.2, 4, 2.1, 'steel', 'rack'); box(b, 155, -8, 0, 1.2, 4, 2.1, 'steel', 'rack');
+  box(b, 142, 12.5, 0, 6, 3, 2, 'steel', 'genset'); box(b, 153, 13, 0, 6, 3, 2, 'steel', 'genset'); box(b, 147.5, 17.8, 0, 4, 2, 1.2, 'steel', 'rack'); barrier(140, -1.9, 2, .6); barrier(153, 1.9, 2, .6);
+  box(b, 178.4, 0, 0, 1.3, 9, 1.15, 'steel', 'console'); box(b, 170, -7, 0, 1.3, 7, 1.15, 'steel', 'console'); box(b, 170, 7, 0, 1.3, 7, 1.15, 'steel', 'console'); for (const z of [-17, 17]) { box(b, 167, z, 0, 5, 1.6, 2.2, 'steel', 'rack'); box(b, 175, z, 0, 5, 1.6, 2.2, 'steel', 'rack'); } ammo(b, 181.6, -14); barrier(164, -3.6, .6, 3); barrier(164, 3.6, .6, 3);
+  // The missile and the airstrip
+  box(b, 199, -27, 0, 3, 3, 14, 'steel', 'missile', { target: true }); box(b, 194.6, -27, 0, 2, 3, 15, 'steel', 'gantry'); hesco(190, 3, 1.2, 5); hesco(191, 18, 1.2, 6); barrier(198, 8, .6, 5); shut(206, -10, 0x9c8a66); barrier(210, 4, 5, .6); hesco(203, 33, 6, 1.2); hesco(221, 26, 1.2, 6); box(b, 190, 33, 0, 4.8, 2.1, 1.9, 'steel', 'humvee'); crate(196, 14); crate(196.2, 15.1);
+  b.forEach((q, i) => { q.id = i; }); return b;
+}
+
 export const OPS = {
   port: {
     id: 'port', name: 'Harbor Light', place: 'Port of Dravnik, 17:40', brief: 'Take the checkpoint, destroy the radar, and get your team to the quay.', length: 180, half: 40, build: port, sky: 'dusk', par: 210, view: { from: [35.5, 1.75, -1.6], to: [62, 2.6, 5.5], fires: [[146, .5, 47, 2.2, 2.2], [30, .8, -9.5, 2, .5]] },
@@ -142,5 +169,24 @@ export const OPS = {
     ],
     won: ['Hale', 'All aboard. I owe every one of you a drink.'], debrief: 'Captain Hale is on his way home.',
     endless: { start: { x: 146, z: -10 }, spawns: [[214, 8], [214, -7], [200, 30], [110, 0], [100, -30], [98, 30], [172, 32], [168, -36]], armor: { z: 0, marks: [231, 178, 160, 172, 154] } },
+  },
+  site: {
+    id: 'site', name: 'Zero Hour', place: 'Meridian Site, 13:20', brief: 'The last missile is fueled. Mark the flak guns for the jets, breach the launch bunker, and stop the countdown.', length: 230, half: 42, build: site, sky: 'noon', par: 250, view: { from: [84, 1.75, -4], to: [122, 4.4, 3], fires: [] },
+    start: { x: 6, z: 0 }, loadout: ['m4', 'm1014', 'm110', 'm17'], ride: 'helicopter', sight: 1, launch: true, indoor: true,
+    hello: ['Anvil', 'Meridian Site is about to launch, and those flak guns are keeping our jets out. Outer post first.'],
+    groups: { wall: { until: 0, list: [[50, -7, 'ak12'], [50, 7, 'ak12'], [55, 0, 'pkp'], [61, 16, 'ak12'], [45, -21, 'ak12'], [63, -14, 'ak12']] }, guns: { until: 3, list: [[89, -7, 'ak12'], [89, 9, 'ak12'], [96, 1, 'pkp'], [101, -30, 'ak12'], [101, 30, 'ak12'], [107, 9, 'ak12'], [112, -14, 'svd']] }, bunker: { from: 4, until: 4, list: [[129, -9, 'ak12'], [129, 8, 'ak12'], [137, -12, 'ak12'], [150, -13, 'ak12'], [147, 7, 'ak12'], [157, 9, 'ak12'], [157.5, 0, 'pkp'], [166, -10, 'ak12'], [167, 11, 'ak12'], [181, 3, 'pkp']] } },
+    steps: [
+      { id: 'clear', kind: 'clear', group: 'wall', goal: 'Clear the outer post', at: { x: 52, y: 2, z: 0 }, lost: 'The flak guns still own the sky.' },
+      { id: 'north', kind: 'paint', mark: 'a', start: { x: 66, z: -10 }, spot: { x: 75.5, z: -21 }, at: { x: 97, y: 1.8, z: -28 }, seconds: 2.5, goal: 'Mark the north flak gun', prompt: 'mark the gun', lost: 'The flak guns still own the sky.', say: ['Anvil', 'Jets are on station. Put a laser on each gun and they will do the rest.'], effect: 'strike', waves: [{ t: 5, list: [[120, -30, 'drone'], [124, 30, 'drone']], say: ['Reyes', 'Drones! Listen for the whine, they dive.'] }] },
+      { id: 'south', kind: 'paint', mark: 'b', start: { x: 74, z: -15 }, spot: { x: 75.5, z: 21 }, at: { x: 97, y: 1.8, z: 28 }, seconds: 2.5, goal: 'Mark the south flak gun', prompt: 'mark the gun', lost: 'One flak gun is still firing.', say: ['Anvil', 'Good mark. Heads down. South gun is next.'], effect: 'strike' },
+      { id: 'breach', kind: 'use', mark: 'front', start: { x: 74, z: 14 }, at: { x: 119, y: 2, z: 0 }, r: 3, seconds: 2.5, goal: 'Breach the bunker door', prompt: 'set the breaching charge', lost: 'The bunker was never opened.', say: ['Cole', 'Sky is ours. Charge on that door and stand well back.'], effect: 'breach', waves: [{ t: 3, list: [[150, -28, 'drone'], [150, 28, 'drone'], [116, 24, 'ak12'], [116, -24, 'ak12']] }] },
+      { id: 'abort', kind: 'use', start: { x: 113, z: 2 }, at: { x: 176.6, y: 1.7, z: 0 }, r: 2.6, seconds: 3, limit: 150, goal: 'Abort the launch from the control room', prompt: 'abort the launch', lost: 'The missile is away.', say: ['Anvil', 'They have started the countdown. Two and a half minutes. Control room is at the far end.'] },
+      { id: 'upload', kind: 'hold', mark: 'back', start: { x: 174, z: 0 }, at: { x: 172, y: 2.4, z: 0 }, r: 13, seconds: 50, goal: 'Hold the control room while the codes wipe', away: 'Get back to the control room', lost: 'They took the control room back.', say: ['Hale', 'Hale here, back in the air. Countdown is stopped. Hold that room while we wipe their codes.'], effect: 'open',
+        waves: [{ t: 2, list: [[114, -9, 'ak12'], [114, 9, 'ak12'], [108, 0, 'ak12']], say: ['Reyes', 'Footsteps, coming back through the hall!'] }, { t: 17, list: [[114, -9, 'ak12'], [114, 9, 'pkp'], [108, 1, 'ak12'], [106, 12, 'ak12']], say: ['Cole', 'More of them. Watch the side doors.'] }, { t: 32, list: [[114, -9, 'ak12'], [114, 9, 'ak12'], [108, 0, 'pkp']] }] },
+      { id: 'exit', kind: 'reach', ride: true, start: { x: 180, z: 10 }, at: { x: 206, y: 2, z: 24 }, r: 5, goal: 'Reach the airstrip', lost: 'The site is finished, but you missed the ride home.', say: ['Hale', 'Back door is open. I am setting down on the strip. The jets are lining up on that missile, so do not linger.'],
+        waves: [{ t: 1, list: [[226, -20, 'drone'], [226, 0, 'drone'], [226, 34, 'drone'], [222, 4, 'ak12'], [224, 32, 'ak12']], say: ['Cole', 'Drones over the strip!'] }, { t: 11, list: [[226, -30, 'drone'], [226, 36, 'drone'], [222, -14, 'ak12']] }] },
+    ],
+    won: ['Hale', 'That is everyone. Take a last look at Meridian Site, Rangers.'], finale: 'blast', debrief: 'Meridian Site is gone, and the last missile with it. The war ends here.',
+    endless: { start: { x: 105, z: 0 }, spawns: [[222, 0], [222, 30], [222, -34], [30, -34], [30, 34], [66, 0], [142, -34], [142, 34]], drones: true },
   },
 };

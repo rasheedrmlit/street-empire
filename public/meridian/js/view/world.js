@@ -4,12 +4,14 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { Kit } from './build.js';
 import { makeMaterials, snowfall } from './textures.js';
 import { VehicleView } from './vehicle.js';
+import { SITE } from './site.js';
 import { TRACKS } from '../ops.js';
 import { building, clearLine } from '../layout.js';
 
 const ENV = {
   dusk: { sun: [-.66, .36, -.66], light: 0xffc48a, power: 6.6, up: 0xc4c8d4, down: 0x7a644c, fill: .5, env: .7, fog: 0xcdb294, haze: .0046, wet: 1 },
   dawn: { sun: [.52, .3, -.62], light: 0xffd3a6, power: 4.4, up: 0xb9cbe4, down: 0xc9d3e2, fill: 1.7, env: .85, fog: 0xb9c6d6, haze: .0042, wet: 1, snow: 1 },
+  noon: { sun: [-.5, .8, .42], light: 0xfff0d6, power: 6, up: 0xbdd0ea, down: 0xc9a878, fill: .95, env: .6, fog: 0xdccbb0, haze: .0032, wet: 1, sand: 1 },
   night: { sun: [-.5, .62, .6], light: 0x9fb8e0, power: 1.5, up: 0x7488ac, down: 0x30343e, fill: 1.15, env: 1, fog: 0x141a24, haze: .011, wet: .5 },
 };
 const rnd = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -17,9 +19,9 @@ const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
 
 export class World {
   constructor(renderer, scene, sim) {
-    const O = this.op = sim.op, E = this.env = ENV[O.sky]; this.night = O.sky === 'night'; this.sunDir = new THREE.Vector3(...E.sun).normalize(); this.L = O.length; this.H = O.half; this.scene = scene; this.mats = makeMaterials(); this.mats.asphalt.roughness = this.mats.earth.roughness = E.wet; this.pines = []; this.vehicles = new Map(); snowfall.value = E.snow ? 1 : 0; this.lamps = []; this.loose = new Map(); this.time = 0; const K = this.kits = {}; for (const k in this.mats) K[k] = new Kit();
+    const O = this.op = sim.op, E = this.env = ENV[O.sky]; this.night = O.sky === 'night'; this.sunDir = new THREE.Vector3(...E.sun).normalize(); this.L = O.length; this.H = O.half; this.scene = scene; this.mats = makeMaterials(); this.mats.asphalt.roughness = this.mats.earth.roughness = E.wet; if (E.sand) { this.mats.asphalt.roughnessMap = null; this.mats.asphalt.roughness = .92; this.mats.asphalt.color.setRGB(1.75, 1.6, 1.36); this.mats.concrete.color.setRGB(1.62, 1.55, 1.42); } this.pines = []; this.flaks = []; this.doors = []; this.strips = []; this.jets = []; this.drones = new Map(); this.rnd = rnd; this.inside = 0; this.vehicles = new Map(); snowfall.value = E.snow ? 1 : 0; this.lamps = []; this.loose = new Map(); this.time = 0; const K = this.kits = {}; for (const k in this.mats) K[k] = new Kit();
     if (this.night) this.nightSky(renderer); else this.sky(renderer); this.bags = []; for (const b of sim.boxes) if (!b.loose) (this[b.look] || this.plain).call(this, b, K); this['scenery_' + O.id](K);
-    for (const k in K) if (K[k].list.length) { const m = K[k].mesh(this.mats[k]); if (k === 'asphalt' || k === 'earth' || k === 'glow' || k === 'lit' || k === 'gravel' || k === 'ice' || k === 'snow') m.castShadow = false; if (k === 'glow') this.lampMesh = m; m.matrixAutoUpdate = false; scene.add(m); } this.sandbags(); if (O.id === 'port') this.sea(); this.crates(sim); this.lights(); if (this.night) this.rain(); if (E.snow) { this.forest(); this.flakes(); } if (sim.dark) this.dark();
+    for (const k in K) if (K[k].list.length) { const m = K[k].mesh(this.mats[k]); if (k === 'asphalt' || k === 'earth' || k === 'glow' || k === 'lit' || k === 'gravel' || k === 'ice' || k === 'snow' || k === 'sand') m.castShadow = false; if (k === 'glow') this.lampMesh = m; m.matrixAutoUpdate = false; scene.add(m); } this.sandbags(); if (O.id === 'port') this.sea(); this.crates(sim); this.lights(); if (this.night) this.rain(); if (E.snow) { this.forest(); this.flakes(); } if (sim.dark) this.dark();
   }
   sky(renderer) {
     const sky = new Sky(); sky.scale.setScalar(4000); Object.assign(sky.material.uniforms.turbidity, { value: 9 }); sky.material.uniforms.rayleigh.value = 2.3; sky.material.uniforms.mieCoefficient.value = .006; sky.material.uniforms.mieDirectionalG.value = .82; sky.material.uniforms.sunPosition.value.copy(this.sunDir);
@@ -67,7 +69,7 @@ export class World {
   lights() {
     const E = this.env;
     const s = this.sun = new THREE.DirectionalLight(E.light, E.power); s.castShadow = true; s.shadow.mapSize.set(2048, 2048); const c = s.shadow.camera; c.left = c.bottom = -38; c.right = c.top = 38; c.near = 1; c.far = 160; s.shadow.bias = -.0004; s.shadow.normalBias = .035; this.scene.add(s, s.target);
-    this.scene.add(new THREE.HemisphereLight(E.up, E.down, E.fill));
+    this.hemi = new THREE.HemisphereLight(E.up, E.down, E.fill); this.scene.add(this.hemi);
   }
   /** How strongly the lamps light this spot, 0 to 1. */
   lampAt(p) { let k = 0; for (const l of this.lamps) if (l.intensity) k = Math.max(k, 1 - Math.hypot(p.x - l.target.position.x, p.z - l.target.position.z) / 15); return k; }
@@ -151,8 +153,8 @@ export class World {
   }
   /** A box-shaped lump: bulged like a boulder, but still filling its collision box. */
   lump(b, k, color, e, detail, grow, rough) { const g = new THREE.SphereGeometry(1, 8 + detail * 6, 6 + detail * 4), p = g.attributes.position, uv = new Float32Array(p.count * 2), f = (v) => Math.sign(v) * Math.abs(v) ** e; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + rough * (Math.sin(x * 5 + b.x) * Math.sin(y * 4 + b.z) + .6 * Math.sin(z * 9 + x * 7)), X = f(x) * b.sx / 2 * grow * n, Y = f(y) * b.sy / 2 * grow * n, Z = f(z) * b.sz / 2 * grow * n; p.setXYZ(i, b.x + X, b.y + b.sy / 2 + Y, b.z + Z); uv.set([(X + Z) * .3, Y * .3], i * 2); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); k.add(g, color); }
-  rock(b, K) { this.lump({ ...b, y: -b.sy * .5, sy: b.sy * 1.5 }, K.concrete, 0xb5b1ab, .6, 3, 1.07, .075); }
-  drift(b, K) { const along = b.sz > b.sx, L = along ? b.sz : b.sx, n = Math.round(L / 5); for (let i = 0; i < n; i++) { const o = (i + .5) * L / n, x = along ? b.x : b.x0 + o, z = along ? b.z0 + o : b.z, s = 1 + rnd() * .5; this.lump({ x, z, y: -.5, sx: along ? 3.4 * s : 7.5, sz: along ? 7.5 : 3.4 * s, sy: 2.3 + rnd() * .5 }, K.snow, 0xffffff, .8, 2, 1, .05); } }
+  rock(b, K) { this.lump({ ...b, y: -b.sy * .5, sy: b.sy * 1.5 }, K.concrete, this.env.sand ? 0xe0bd90 : 0xb5b1ab, .6, 3, 1.07, .075); }
+  drift(b, K) { const along = b.sz > b.sx, L = along ? b.sz : b.sx, n = Math.round(L / 5); for (let i = 0; i < n; i++) { const o = (i + .5) * L / n, x = along ? b.x : b.x0 + o, z = along ? b.z0 + o : b.z, s = 1 + rnd() * .5; this.lump({ x, z, y: -.5, sx: along ? 3.4 * s : 7.5, sz: along ? 7.5 : 3.4 * s, sy: 2.3 + rnd() * .5 }, this.env.sand ? K.sand : K.snow, 0xffffff, .8, 2, 1, .05); } }
   pine(b) { this.pines.push([b.x, b.z, .95 + rnd() * .35]); }
   log(b, K) { const along = b.sz > b.sx, r = .155, w = along ? b.sz : b.sx; if (w < .3) return; for (let y = b.y0 + r; y < b.y1 - .05; y += .285) K.wood.add(new THREE.CylinderGeometry(r, r, w + (w > 2 ? .3 : 0), 9).rotateX(along ? Math.PI / 2 : 0).rotateZ(along ? 0 : Math.PI / 2).translate(b.x, Math.min(y, b.y1 - r), b.z), Math.round(y / .285) % 2 ? 0x9a7d62 : 0x8a6f57); }
   gable(b, K) {
@@ -167,12 +169,16 @@ export class World {
     const g = helicopter(this.mats.paint); g.rotation.set(0, -Math.PI / 2, 0); g.position.set(b.x - .8, -.75, b.z); const body = new THREE.Group(); body.add(g); g.rotor.rotation.set(.12, .5, .06); g.rotor.position.y -= .15; g.rotor.scale.set(.62, 1, .8); this.scene.add(body); for (const m of [g.children[0]]) m.rotation.z = .1;
     for (const [x, z, w, r] of [[88.6, -23, 3.4, .4], [77, -15.4, 2.4, 1.2], [70, -17, 1.6, 2.2], [84, -25, 2, .9]]) this.merge(K.metal, new Kit().box(0, 0, 0, w, .06, .5, 0x2c2f2b).done().rotateZ(.05).rotateY(r).translate(x, .1, z));
   }
-  scenery_pass(K) {
-    const L = this.L; for (let i = 0; i < 300; i++) { const s = i % 2 ? 1 : -1, d = rnd() ** 1.4, z = s * (43.5 + d * 62); this.pines.push([-60 + rnd() * 350, z, 1 + rnd() * .75, Math.max(0, d * 62 - 14) * .22]); } for (let i = 0; i < 60; i++) { const s = i % 2 ? 1 : -1, z = s * (6 + rnd() * 38); this.pines.push([i % 4 < 2 ? -4 - rnd() * 50 : L + 5 + rnd() * 45, z, 1 + rnd() * .7]); }
+  /** Hills on every side. Steep ground and flat ground each get a colour. */
+  ridges(mat, steep, flat, height, cap = 1e9) { const L = this.L;
     // Ridges on both sides, snow above and bare rock where it is steep
     const h2 = (x, y) => { const f = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }, i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (f(i, j) * (1 - a) + f(i + 1, j) * a) * (1 - b) + (f(i, j + 1) * (1 - a) + f(i + 1, j + 1) * a) * b; }, ridge = (x, y) => { let v = 0, a = 1, w = 0; for (let o = 0; o < 5; o++) { v += a * (1 - Math.abs(h2(x, y) * 2 - 1)); w += a; a *= .5; x = x * 2.03 + 5; y = y * 2.03 + 9; } return v / w; };
-    for (const side of [-1, 1, 2, 3]) { const g = new THREE.PlaneGeometry(1500, 420, 110, 30).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 3), uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), d = p.getZ(i) + 210, r = Math.min(1, d / 150); p.setY(i, r * r * (3 - 2 * r) * (24 + 210 * ridge(x * .0062 + side * 7, d * .0062) ** 2.6 * Math.min(1, d / 260)) + Math.min(d, 60) * .2); uv.setXY(i, x * .03, d * .03); } g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < p.count; i++) { const k = Math.min(1, Math.max(0, (N.getY(i) - .62) * 5)); c.set([.2 + .8 * k, .215 + .785 * k, .25 + .75 * k], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-      if (side === -1) g.rotateY(Math.PI).translate(L / 2, 0, -270); else if (side === 1) g.translate(L / 2, 0, 270); else g.rotateY(side === 2 ? Math.PI / 2 : -Math.PI / 2).translate(side === 2 ? L + 420 : -200, 0, 0); const m = new THREE.Mesh(g, this.mats.snow); m.receiveShadow = false; this.scene.add(m); }
+    for (const side of [-1, 1, 2, 3]) { const g = new THREE.PlaneGeometry(1500, 420, 110, 30).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 3), uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), d = p.getZ(i) + 210, r = Math.min(1, d / 150); p.setY(i, r * r * (3 - 2 * r) * (24 + Math.min(cap, height * ridge(x * .0062 + side * 7, d * .0062) ** 2.6 * Math.min(1, d / 260))) + Math.min(d, 60) * .2); uv.setXY(i, x * .03, d * .03); } g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < p.count; i++) { const k = Math.min(1, Math.max(0, (N.getY(i) - .62) * 5)); c.set(steep.map((v, j) => v + (flat[j] - v) * k), i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      if (side === -1) g.rotateY(Math.PI).translate(L / 2, 0, -270); else if (side === 1) g.translate(L / 2, 0, 270); else g.rotateY(side === 2 ? Math.PI / 2 : -Math.PI / 2).translate(side === 2 ? L + 420 : -200, 0, 0); const m = new THREE.Mesh(g, mat); m.receiveShadow = false; this.scene.add(m); }
+  }
+  scenery_pass(K) {
+    const L = this.L; for (let i = 0; i < 300; i++) { const s = i % 2 ? 1 : -1, d = rnd() ** 1.4, z = s * (43.5 + d * 62); this.pines.push([-60 + rnd() * 350, z, 1 + rnd() * .75, Math.max(0, d * 62 - 14) * .22]); } for (let i = 0; i < 60; i++) { const s = i % 2 ? 1 : -1, z = s * (6 + rnd() * 38); this.pines.push([i % 4 < 2 ? -4 - rnd() * 50 : L + 5 + rnd() * 45, z, 1 + rnd() * .7]); }
+    this.ridges(this.mats.snow, [.2, .215, .25], [1, 1, 1], 210);
     for (const [x, z, w, d] of [[-14, 14, 8, 7], [128, 52, 10, 8], [150, -53, 9, 8], [232, -18, 9, 8], [168, 50, 8, 7]]) { const list = []; building(list, x, z, w, d, 2.9, .14, 'wood', { look: 'log', roof: 'gable' }); for (const b of list) this[b.look](b, K); }
     for (let x = 10; x < L + 60; x += 26) { K.wood.tube(x, 4, 7.6, .13, 8, 0x5f5247, 'y', .1, 8).box(x, 7.4, 7.6, .1, .12, 1.7, 0x5f5247); for (const s of [-.7, .7]) K.paint.box(x + 13, 7.45, 7.6 + s, 26, .022, .022, 0x1a1b1c); }
   }
@@ -211,7 +217,8 @@ export class World {
     const m = k.mesh(this.mats[o.box.look === 'crate' ? 'wood' : 'metal']); this.scene.add(m); this.loose.set(o, m);
   }
   update(dt, sim) {
-    for (const v of sim.vehicles) { if (!this.vehicles.has(v)) this.vehicles.set(v, new VehicleView(this.scene, this.mats.metal, v)); this.vehicles.get(v).update(dt); } for (const [v, q] of this.vehicles) if (!sim.vehicles.includes(v)) { q.dispose(); this.vehicles.delete(v); } if (this.flakeMesh) this.flakeMesh.material.uniforms.t.value = this.time; if ((this.roofT = (this.roofT || 0) - dt) <= 0) { this.roofT = .15; const e = sim.player.eye, m = this.flakeMesh || this.rainMesh; if (m) m.visible = clearLine(sim.solid, e, { x: e.x, y: e.y + 9, z: e.z }); } // no weather indoors
+    for (const v of sim.vehicles) { if (!this.vehicles.has(v)) this.vehicles.set(v, new VehicleView(this.scene, this.mats.metal, v)); this.vehicles.get(v).update(dt); } for (const [v, q] of this.vehicles) if (!sim.vehicles.includes(v)) { q.dispose(); this.vehicles.delete(v); } if (this.flakeMesh) this.flakeMesh.material.uniforms.t.value = this.time; if ((this.roofT = (this.roofT || 0) - dt) <= 0) { this.roofT = .15; const e = sim.player.eye, m = this.flakeMesh || this.rainMesh; const open = clearLine(sim.solid, e, { x: e.x, y: e.y + 9, z: e.z }); if (m) m.visible = open; this.roofed = !open; } // no weather indoors
+    if (this.op.indoor) { this.inside += ((this.roofed ? 1 : 0) - this.inside) * Math.min(1, dt * 2.5); this.hemi.intensity = this.env.fill * (1 - .35 * this.inside); this.scene.environmentIntensity = this.env.env * (1 - .4 * this.inside); }
     this.time += dt; if (this.dish) this.dish.rotation.y += dt * .7; this.mats.water.normalMap.offset.set(this.time * .012, this.time * .02);
     if (this.rainMesh) { const u = this.skyMesh.material.uniforms; this.rainMesh.material.uniforms.t.value = u.t.value = this.time; this.rainMesh.material.uniforms.lit.value = this.lampsOut ? .5 : 1; u.flash.value *= Math.exp(-dt * 7); if ((this.storm -= dt) < 0) { this.storm = Math.random() < .35 ? .16 : 11 + Math.random() * 20; u.flash.value = .5 + Math.random() * .5; this.thunder = true; } this.sun.intensity = this.env.power + u.flash.value * 5; }
     if (sim.wreck && this.targetView) { this.targetView.removeFromParent(); this.targetView = this.dish = null; for (const o of sim.wreck) this.addLoose(o); }
@@ -224,3 +231,4 @@ export function helicopter(mat) {
   for (const s of [-1, 1]) k.box(s * 1.32, 1.65, .4, .06, 1.6, 1.9, 0x0a0c0c).tube(s * 1.35, .38, -2.6, .38, .26, 0x111111, 'x', .38, 16).tube(s * .85, 3.1, .5, .38, 2.4, D, 'z'); k.tube(0, .3, 7.8, .28, .2, 0x111111, 'x');
   const g = new THREE.Group(), body = k.mesh(mat); g.add(body); const r = new Kit(); for (let i = 0; i < 4; i++) r.box(0, 0, 0, .01, .01, .01, D).add(new THREE.BoxGeometry(8, .05, .5).translate(4.1, 0, 0).rotateY(i * Math.PI / 2), D); g.rotor = r.mesh(mat); g.rotor.position.y = 4.25; const t = new Kit(); for (let i = 0; i < 4; i++) t.add(new THREE.BoxGeometry(.05, 1.5, .22).translate(0, .75, 0).rotateX(i * Math.PI / 2), D); g.tail = t.mesh(mat); g.tail.position.set(.35, 4.3, 10); g.add(g.rotor, g.tail); return g;
 }
+Object.assign(World.prototype, SITE);

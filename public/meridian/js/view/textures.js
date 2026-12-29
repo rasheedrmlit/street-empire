@@ -47,6 +47,7 @@ export function makeMaterials() {
   M.water = new THREE.MeshStandardMaterial({ color: 0x1b3a42, roughness: .16, metalness: .1, normalMap: wave, normalScale: new THREE.Vector2(.7, .7) });
   M.gravel = bake(256, 9, (u, v, o) => { const s = C(u * 1.3, v * 1.3), b = B(u, v), l = .3 + (s - .5) * .42 + (b - .5) * .12; o.c = [l * 1.05, l, l * .95]; o.h = s * 1.1; o.r = .92; });
   M.snow = grime(bake(512, 3.4, (u, v, o) => { const a = A(u, v), b = B(u, v), s = C(u * 2, v * 2), l = .82 + (a - .5) * .1 + (s - .5) * .04; o.c = [l * .965, l * .985, l * 1.02]; o.h = a * .9 + b * .4 + s * .07; o.r = .82; }), 'snow');
+  M.sand = grime(bake(512, 3, (u, v, o) => { const a = A(u, v), b = B(u, v), s = C(u * 2, v * 2), w = .5 + .5 * Math.sin((v * 22 + (A(u + .4, v) - .5) * 9) * 6.2832), l = .56 + (a - .5) * .12 + (s - .5) * .09 + (w - .5) * .035; o.c = [l * 1.17, l * .97, l * .7]; o.h = a * .7 + w * .16 + s * .16 + b * .2; o.r = .95; }), 'snow');
   M.ice = grime(bake(256, 1.6, (u, v, o) => { const a = A(u, v), crack = 1 - step(.0, .014, Math.abs(A(u + .3, v + .1) - .5)), l = .5 + (a - .5) * .3 + crack * .22; o.c = [l * .78, l * .95, l * 1.06]; o.h = a * .2 + crack * .1; o.r = .16 + crack * .5 + step(.55, .7, a) * .55; }), 'snow');
   M.lit = new THREE.MeshBasicMaterial({ vertexColors: true });
   M.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
