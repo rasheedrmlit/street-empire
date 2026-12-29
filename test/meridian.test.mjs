@@ -76,7 +76,7 @@ test('every operation can be finished, and endless mode keeps coming', async () 
 });
 test('armor shrugs off bullets and dies to two rockets', () => {
   const s = quiet({ op: 'pass', step: 4 }), v = s.vehicles[0], p = s.player; s.soldiers = []; v.update = () => {}; v.pos.x = 180; v.place(); p.pos = { x: 150, y: 0, z: 0 }; p.yaw = 0; p.pitch = 0;
-  run(s, 2, () => ({ fire: true, aim: true })); assert.equal(v.hp, 100); p.pitch = 0; p.recover = 0; s.step(1 / 60, { weapon: 2 }); run(s, .6); for (const hp of [60, 20, 0]) { p.pitch = 0; p.recover = 0; run(s, .5, () => ({ aim: true })); s.step(1 / 60, { aim: true, fire: true }); run(s, 4); assert.equal(v.hp, hp); }
+  run(s, 2, () => ({ fire: true, aim: true })); assert.equal(v.hp, 100); p.pitch = 0; p.recover = 0; s.step(1 / 60, { weapon: 2 }); run(s, .6); for (const hp of [50, 0]) { p.pitch = 0; p.recover = 0; run(s, .5, () => ({ aim: true })); s.step(1 / 60, { aim: true, fire: true }); run(s, 4); assert.equal(v.hp, hp); }
   assert.ok(v.dead && s.score >= 500); assert.equal(s.mission.step.id, 'armor');
 });
 test('the pilot waits to be freed, then follows, and the landing zone needs him', () => {
@@ -96,3 +96,11 @@ test('flak guns fall to a held laser, and the bunker stays shut until it is brea
 });
 test('the launch happens if the clock runs out', () => { const m = new Mission(OPS.site.steps, 4); m.update(149, {}); assert.ok(!m.over); m.update(2, {}); assert.equal(m.state, 'lost'); });
 test('buckshot drops a man up close and fades with distance', () => { for (const [d, dead] of [[7, true], [60, false]]) { const s = quiet({ op: 'site' }), foe = s.soldiers.find((q) => q.team === 'kar'), p = s.player; s.soldiers = [foe]; foe.update = () => {}; foe.pos = { x: 4, y: 0, z: -30 }; p.pos = { x: 4, y: 0, z: -30 + d }; p.yaw = -Math.PI / 2; p.pitch = -Math.atan2(.4, d); s.step(1 / 60, { weapon: 1 }); run(s, 1, () => ({ aim: true })); s.step(1 / 60, { aim: true, fire: true }); run(s, .4); assert.equal(foe.dead, dead, `${d} m`); assert.equal(s.stats.shots, 1); } });
+test('difficulty changes how many rockets a BTR takes and how many reinforcements come', () => {
+  for (const [difficulty, hits, men] of [['recruit', 2, 2], ['regular', 2, 3], ['veteran', 3, 3]]) { const s = new Sim({ op: 'pass', step: 4, difficulty, rnd: seeded() }), v = s.vehicles[0]; let n = 0; while (!v.dead) { v.damage(40, true); n++; } assert.equal(n, hits, difficulty); assert.equal(s.crew(3), men, difficulty); }
+});
+test('the BTR cannon fires at where you stood when it locked on', () => {
+  const s = quiet({ op: 'pass', step: 4 }), v = s.vehicles[0], p = s.player; s.soldiers = [s.pilot]; v.drive = () => {}; v.pos.x = 180; v.place(); p.pos = { x: 150, y: 0, z: 0 }; p.vitals.max = p.vitals.hp = 1e9; let mark = null, aimed = null; const shoot = v.shoot.bind(v); v.shoot = (spec, at, ...r) => { if (spec.id === 'cannon') aimed ||= { ...at }; shoot(spec, at, ...r); };
+  for (let t = 0; t < 30 && !aimed; t += 1 / 60) { s.step(1 / 60, mark ? { x: 1 } : {}); if (s.drain().some((e) => e.type === 'lock')) mark = { ...p.pos }; } assert.ok(aimed && Math.hypot(aimed.x - mark.x, aimed.z - mark.z) < .2); assert.ok(Math.hypot(p.pos.x - aimed.x, p.pos.z - aimed.z) > 3);
+});
+test('a knife takes down a drone', () => { const s = quiet({ op: 'site' }), p = s.player; s.soldiers = []; s.spawn(p.pos.x + 1, p.pos.z, 'drone'); const q = s.drones[0]; q.update = () => {}; q.pos.y = 1.6; p.yaw = 0; s.step(1 / 60, { melee: true }); assert.ok(q.dead); assert.equal(s.score, 75); });

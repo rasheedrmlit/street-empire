@@ -18,15 +18,16 @@ export const WEAPONS = {
   m110: { name: 'M110A1', round: ROUNDS.m118lr, kg: 5, rpm: 300, auto: false, mag: 20, reserve: 80, moa: 1, damage: 75, reload: 2.8, hip: 5, fov: 14, zero: 200, scope: true },
   m17: { name: 'M17', round: ROUNDS.m1152, kg: 1, rpm: 420, auto: false, mag: 17, reserve: 68, moa: 5, damage: 34, reload: 1.6, hip: 1.8, fov: 62, zero: 25, pistol: true },
   m1014: { name: 'M1014', round: ROUNDS.buck, pellets: 9, cone: 1.5, kg: 3.8, rpm: 200, auto: false, mag: 7, reserve: 42, moa: 6, damage: 19, reload: 3.1, hip: 1.6, fov: 58, zero: 25 },
-  at4: { name: 'AT4', round: ROUNDS.heat, kg: 6.7, rpm: 60, auto: false, mag: 1, reserve: 2, moa: 6, damage: 200, reload: 3.2, hip: 3.5, fov: 42, zero: 100, recoilless: true },
+  at4: { name: 'AT4', round: ROUNDS.heat, kg: 6.7, rpm: 60, auto: false, mag: 1, reserve: 3, moa: 6, damage: 200, reload: 3.2, hip: 3.5, fov: 42, zero: 100, recoilless: true },
   cannon: { id: 'cannon', name: '30 mm 2A72', round: ROUNDS.uor6, kg: 84, rpm: 330, auto: true, mag: 300, reserve: 9999, moa: 4, damage: 60, reload: 9 },
   ak12: { name: 'AK-12', round: ROUNDS.n10, kg: 3.9, rpm: 700, auto: true, mag: 30, reserve: 9999, moa: 3, damage: 18, reload: 2.8 },
   pkp: { name: 'PKP', round: ROUNDS.lps, kg: 10.5, rpm: 700, auto: true, mag: 100, reserve: 9999, moa: 4, damage: 22, reload: 7 },
   svd: { name: 'SVD', round: ROUNDS.n1, kg: 4.6, rpm: 120, auto: false, mag: 10, reserve: 9999, moa: 1.5, damage: 45, reload: 3 },
 };
 // focus: how many enemies may fire accurately at the player at once. frags: seconds between enemy grenades.
+/** damage and error scale enemy fire; focus is how many aim well at once; frags is seconds between their grenades; crew scales the size of reinforcements; rockets is how many it takes to stop a BTR. */
 export const DIFFICULTY = {
-  recruit: { name: 'Recruit', damage: .38, error: 1.9, focus: 1, frags: 30 },
-  regular: { name: 'Regular', damage: .6, error: 1.4, focus: 2, frags: 18 },
-  veteran: { name: 'Veteran', damage: 1, error: 1, focus: 4, frags: 11 },
+  recruit: { name: 'Recruit', damage: .36, error: 1.9, focus: 1, frags: 30, crew: .7, rockets: 2 },
+  regular: { name: 'Regular', damage: .55, error: 1.45, focus: 2, frags: 20, crew: 1, rockets: 2 },
+  veteran: { name: 'Veteran', damage: .82, error: 1.05, focus: 3, frags: 12, crew: 1, rockets: 3 },
 };

@@ -23,7 +23,7 @@ All four maps also have an endless mode with growing waves and a score. On the m
 | Sound arrives after the bullet at long range | Teammates cannot be killed for good |
 | Darkness, rain and a suppressor make you harder to notice | Only a few enemies shoot accurately at once |
 
-The BTR ignores bullets. It takes three AT4 rockets, or grenades thrown close for less damage. Its cannon takes about a second to settle before firing, so moving beats hiding behind thin cover.
+The BTR ignores bullets. It takes two AT4 rockets (three on Veteran), or grenades thrown close for less damage. Its cannon fires at where you stood when it locked on about a second earlier, so moving beats hiding behind thin cover.
 
 Attack drones circle, then dive and explode. One short burst brings one down, and breaking line of sight makes it pull out of the dive.
 
@@ -52,7 +52,7 @@ Touch controls appear on phones and tablets. Aim assist applies to touch and con
 - `public/meridian/js/ops.js` holds the maps, enemies, objectives and radio lines. A new operation is a new entry there, plus `ground_` and `scenery_` methods in `view/world.js` (or `view/site.js` for the desert map).
 - `public/meridian/js/` holds the rest of the rules with no graphics code, so they also run in Node: ballistics, routes, mission, soldiers, the BTR in `vehicle.js`, drones in `drone.js`, and `sim.js`.
 - `public/meridian/js/view/` draws them with Three.js. `post.js` does shadows in corners, bloom, grading and night vision. `textures.js` paints every surface at load time, and `audio.js` synthesises every sound and the music.
-- Balance lives in `DIFFICULTY` and `WEAPONS` in `weapons.js`.
+- Balance lives in `DIFFICULTY` and `WEAPONS` in `weapons.js`. `node tools/meridian-balance.mjs port,rail,pass,site regular average 6` plays the missions with a human-like model and reports where it dies.
 - `npm test` includes trajectories checked against py-ballisticcalc, and a bot that finishes every operation.
 - `node tools/characters/soldier.cjs swat public/meridian/soldier.json` rebuilds the soldier model.
 - `tools/meridian-site.sh <folder>` collects a copy for any static host. Zip that folder to upload it to itch.io as an HTML game.

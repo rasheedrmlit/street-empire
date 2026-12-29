@@ -217,7 +217,7 @@ export class Sim {
   }
   knife() {
     const p = this.player, f = this.forward(p.yaw, 0); p.melee = .7; p.arms.reloading = 0; let best = null, bd = 2.3; for (const s of this.foes('us')) { const x = s.pos.x - p.pos.x, z = s.pos.z - p.pos.z, d = Math.hypot(x, z); if (d < bd && (x * f.x + z * f.z) / (d || 1) > .72 && this.clear(p.eye, s.eye)) { best = s; bd = d; } }
-    this.emit('melee', { hit: !!best }); if (best) { this.emit('flesh', { p: { x: best.pos.x, y: 1.3, z: best.pos.z }, d: f }); this.hurt(best, 200, f, { from: { ...p.pos }, mine: true, melee: true }, false); }
+    this.emit('melee', { hit: !!best }); if (best?.drone) { best.damage(200, true); return; } if (best) { this.emit('flesh', { p: { x: best.pos.x, y: 1.3, z: best.pos.z }, d: f }); this.hurt(best, 200, f, { from: { ...p.pos }, mine: true, melee: true }, false); }
   }
   /** Send the squad to where the player is looking, or call them back. */
   command() {
@@ -237,13 +237,15 @@ export class Sim {
     this.fragCool -= dt; this.resupply(dt); this.updateBullets(dt); this.updateGrenades(dt); this.world.step(1 / 60, dt, 3); this.updateMission(dt); if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.destroyTarget();
   }
   spawn(x, z, w) { if (w === 'drone') { this.drones.push(new Drone(this, x, z)); return; } const s = new Soldier(this, 'kar', x, z, w); this.soldiers.push(s); s.notice(this.player.pos); }
+  /** How many of n reinforcements turn up at this difficulty. */
+  crew(n) { return Math.max(1, Math.round(n * this.level.crew)); }
   updateMission(dt) {
     const m = this.mission, p = this.player, was = m.index, before = m.state, q = m.step;
     for (const w of m.update(dt, { alive: this.groupAlive(), near: this.near(), armor: this.vehicles.filter((v) => !v.dead).length, use: p.use, paint: this.painting(), dead: p.dead })) {
-      if (w.n) { if (w.n > 1) { this.score += POINTS.wave * (w.n - 1); this.emit('points', { n: POINTS.wave * (w.n - 1), why: 'Wave held' }); } this.waiting = crowd(w.n); const heavy = this.op.endless.armor && w.n % ARMOR_WAVE === 0; if (heavy) this.armor(this.op.endless.armor); const fly = this.op.endless.drones && w.n % 3 === 0; if (fly) for (let i = 0; i < Math.min(6, 1 + w.n / 3); i++) this.spawn(this.op.endless.start.x - 60, (i - 2) * 9, 'drone'); this.say('Reyes', fly ? 'Drones! Shoot them down before they dive.' : heavy ? 'Armor on the road! Get the AT4 up!' : w.n % 5 ? 'Here they come again.' : 'Big one this time. Make every round count.'); } else { w.list.forEach((e) => this.spawn(...e)); if (w.say) this.say(...w.say); } this.emit('wave', { n: w.n || m.sent });
+      if (w.n) { if (w.n > 1) { this.score += POINTS.wave * (w.n - 1); this.emit('points', { n: POINTS.wave * (w.n - 1), why: 'Wave held' }); } this.waiting = crowd(w.n).slice(-this.crew(3 + w.n)); const heavy = this.op.endless.armor && w.n % ARMOR_WAVE === 0; if (heavy) this.armor(this.op.endless.armor); const fly = this.op.endless.drones && w.n % 3 === 0; if (fly) for (let i = 0; i < Math.min(6, 1 + w.n / 3); i++) this.spawn(this.op.endless.start.x - 60, (i - 2) * 9, 'drone'); this.say('Reyes', fly ? 'Drones! Shoot them down before they dive.' : heavy ? 'Armor on the road! Get the AT4 up!' : w.n % 5 ? 'Here they come again.' : 'Big one this time. Make every round count.'); } else { w.list.slice(0, this.crew(w.list.length)).forEach((e) => this.spawn(...e)); if (w.say) this.say(...w.say); } this.emit('wave', { n: w.n || m.sent });
     }
     // Endless crowds arrive in turns, from doors the player cannot see
-    if (this.waiting.length && (this.gap = (this.gap || 0) - dt) <= 0 && this.foes('us').length < CROWD) { const open = this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28 && !this.clear({ x, y: 1.6, z }, p.eye)), list = open.length ? open : this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > 28), [x, z] = list[Math.floor(this.rnd() * list.length)]; this.gap = .9; this.spawn(x + this.rnd() - .5, z + this.rnd() - .5, this.waiting.shift()); }
+    if (this.waiting.length && (this.gap = (this.gap || 0) - dt) <= 0 && this.foes('us').length < CROWD) { const open = this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > (m.wave < 3 ? 40 : 28) && !this.clear({ x, y: 1.6, z }, p.eye)), list = open.length ? open : this.op.endless.spawns.filter(([x, z]) => Math.hypot(x - p.pos.x, z - p.pos.z) > (m.wave < 3 ? 40 : 28)), [x, z] = list[Math.floor(this.rnd() * list.length)]; this.gap = .9; this.spawn(x + this.rnd() - .5, z + this.rnd() - .5, this.waiting.shift()); }
     if (q.warn && m.index === was && m.left < 12 && !this.warned) { this.warned = true; this.say('Cole', 'Charge is about to blow. Get clear of the radar!'); }
     if (this.order && Math.hypot(this.order.x - p.pos.x, this.order.z - p.pos.z) > 50) this.order = null;
     if (m.index === was && m.state === before) return;
